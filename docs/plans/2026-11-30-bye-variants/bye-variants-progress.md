@@ -36,6 +36,17 @@ Feature phase: ship-paused
 
 <!-- One short paragraph per design-decision reversal -->
 
+**Review-driven input guard (hazard P2, parallel review)**: the design's error
+handling said out-of-range counts are rejected upstream by `calculateDraws`;
+the hazard reviewer showed scenario materialization multiplies memory with
+bracket size (a fat-fingered 100000/50000 would allocate ~119 GB where the old
+code merely janked), so the scenario path in Draw.svelte now rejects
+non-integer counts and winners > 128 through the existing error banner. Legacy
+paths (R = winners, R = 0) keep their pre-existing tolerance byte-for-byte, as
+R5's AC requires. Rejected alternative: lazy per-selection scenario
+computation — a larger refactor of the reviewed API for an input the domain
+never produces (no event has > 128 groups; DrawPrep enforces the same bound).
+
 ## Code digest
 
 <!-- Written once, after the feature review passes; never back-filled per requirement. -->
@@ -44,9 +55,10 @@ Feature phase: ship-paused
 The 'Draw Positions' tab no longer prints a single fixed bye layout when runner-ups are fewer than winners: it computes every feasible half-distribution of the runner-up-less winners as a scenario and lets the referee switch once the winner draw is known. Both tabs now derive releases through one shared primitive, so sheet numbers are legal Do Draw dropdown numbers by construction, pinned by a permanent consistency suite.
 
 ### Flow
-- **Spine** — `Draw.svelte calculate() -> [R5] calculateDraws({winners, runnerups: winners}) -> [R3] buildDrawScenarios -> [R4] defaultScenarioIndex -> applyScenarioLists -> Winners/Runner-Ups/Byes sections + SplitDraw preview`
+- **Spine** — `Draw.svelte calculate() -> [R5] calculateDraws({winners, runnerups: winners}) -> [R3] buildDrawScenarios -> [R4] defaultScenarioIndex -> renderSheet -> Winners/Runner-Ups/Byes sections + SplitDraw preview`
 - **Branches**
   - `runnerups === winners or runnerups === 0` -> legacy template path, no selector — was: always the single count-based template [R5]
+  - `scenario path with fractional or >128 counts` -> error banner, no sheet — was: no input validation on this page [R5]
   - `scenarios > 4` -> compact dropdown; otherwise segmented buttons with aria-pressed [R5]
   - `group.hasRunnerUp === false && winner placed` -> releases one opposite-half slot per half-count via the shared primitive, re-emitted in group order — was: per-group candidate scan inside deriveActivePositions [R2]
   - `release counts exceed a half's capacity` -> clamped, never null/duplicate slots [R1]
@@ -54,6 +66,12 @@ The 'Draw Positions' tab no longer prints a single fixed bye layout when runner-
 ### Gotchas
 - Odd winner counts: the old count-based template fired a redraw that scenario releases cannot always reach — (6 winners, 5 runner-ups) is reachable by no scenario and (5,4) opens on a different-but-legal layout than before; sheets change for those counts by design (verified by sketch + consistency suite).
 - Order semantics: released slots' array order differs between per-half emission and the group loop; consumers are order-insensitive, and deriveActivePositions deliberately re-emits in group order to keep existing arrays byte-identical.
+### Key files
+- `web/src/lib/drawScenarios.ts` — shared release primitive, scenario builder, default index, labels
+- `web/src/lib/positions.ts` — deriveActivePositions delegating to the primitive (behavior-identical)
+- `web/src/pages/Draw.svelte` — scenario selector and per-scenario sheet rendering
+- `web/src/lib/consistency.feature.test.ts` — cross-tab consistency gate (both entry points, exhaustive for (16,12))
+- `web/src/pages/Draw.feature.test.ts` — feature-acceptance E2E
 ### Key files
 - `web/src/lib/drawScenarios.ts` — shared release primitive, scenario builder, default index, labels
 - `web/src/lib/positions.ts` — deriveActivePositions delegating to the primitive (behavior-identical)
