@@ -126,6 +126,7 @@
       state = buildState(num, makeEmptyGroups(num), data);
       storageSave(state);
       showSetup = false;
+      mobileTab = 'groups'; // every entry into an editing session starts on Groups
       push(`/draw-prep/draw/${state.id}`);
     } catch (e) {
       error = e.message || "Failed to calculate draw";
@@ -157,6 +158,7 @@
       const result = await resolveImport(file, computeDrawData, buildState);
       if (!result) return; // user cancelled
       state = result.state;
+      mobileTab = 'groups'; // every entry into an editing session starts on Groups
       push(`/draw-prep/draw/${result.state.id}`);
       warnings = [];
     } catch (e) {
@@ -268,6 +270,7 @@
   }
 
   function openDraw(id) {
+    mobileTab = 'groups'; // every entry into an editing session starts on Groups
     push(`/draw-prep/draw/${id}`);
   }
 

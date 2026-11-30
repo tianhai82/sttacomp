@@ -1,12 +1,16 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { render, cleanup } from "@testing-library/svelte";
+import { render, cleanup, screen, fireEvent } from "@testing-library/svelte";
 import { tick } from "svelte";
 import Shell from "./Shell.svelte";
+import { save as storageSave } from "../lib/storage";
+import type { DrawPrepState, Group } from "../lib/types";
 
 // R1: keep-alive visibility shell — both pages stay mounted; the location only
 // toggles which wrapper is visible, and mounting the hidden page leaves the
 // visible one untouched.
+// R2: the Do Draw tab returns to the sub-view you left (remembered route),
+// clear-on-back updates the memory, and a fresh draw opens on Groups.
 afterEach(cleanup);
 
 // happy-dom dispatches hashchange asynchronously (window.setTimeout); give the
@@ -26,6 +30,40 @@ function pageWrapper(name: string): HTMLElement {
   const el = document.querySelector(`[data-page="${name}"]`);
   if (!el) throw new Error(`page wrapper ${name} not found`);
   return el as HTMLElement;
+}
+
+function player(na: string, name: string, position: number | null) {
+  return { na, name, position };
+}
+
+function seededState(id: string, eventName: string): DrawPrepState {
+  const groups: Group[] = [
+    { winner: player("TAN", "Tan A", 1), hasRunnerUp: true, runnerUp: player("MAS", "Ali", 13) },
+    { winner: player("KOR", "Kim", 8), hasRunnerUp: true, runnerUp: player("JPN", "Sato", 14) },
+    { winner: player("SIN", "Lim", 9), hasRunnerUp: true, runnerUp: player("THA", "Som", 5) },
+    { winner: player("IND", "Kum", 12), hasRunnerUp: true, runnerUp: player("VIE", "Nguy", 4) },
+    { winner: player("PHI", "Rey", 16), hasRunnerUp: true, runnerUp: player("IDN", "Put", 6) },
+  ];
+  return {
+    id,
+    createdAt: Date.now(),
+    numGroups: 5,
+    groups,
+    eventName,
+    round: 16,
+    baseWinnerPositions: [1, 8, 9, 12, 16],
+    baseRunnerUpPositions: [4, 5, 6, 13, 14],
+    baseByePositions: [2, 3, 7, 10, 11, 15],
+  };
+}
+
+function groupsPanel(): HTMLElement {
+  const h2 = Array.from(document.body.querySelectorAll("h2")).find((h) =>
+    h.textContent!.includes("Groups (5)")
+  );
+  const panel = h2?.closest('div[class*="md:w-1/2"]');
+  if (!panel) throw new Error("groups panel not found");
+  return panel as HTMLElement;
 }
 
 beforeEach(async () => {
@@ -69,5 +107,56 @@ describe("Shell (R1: keep-alive visibility shell)", () => {
     await flush();
     await flush();
     expect(pageWrapper("positions").innerHTML).toBe(before);
+  });
+});
+
+describe("Shell (R2: Do Draw tab returns to the sub-view you left)", () => {
+  it("the Do Draw tab href carries the remembered editing sub-view and clears at the list", async () => {
+    storageSave(seededState("mem-draw", "Memory Event"));
+    render(Shell);
+    await drive("#/draw-prep/draw/mem-draw");
+    await screen.findByText("Group 1");
+
+    await drive("#/");
+    expect(document.querySelector('a[href="#/draw-prep/draw/mem-draw"]')).not.toBeNull();
+
+    // Landing on the list updates the memory to list.
+    await drive("#/draw-prep");
+    await screen.findByRole("region", { name: "My Draws" });
+    expect(document.querySelector('a[href="#/draw-prep"]')).not.toBeNull();
+  });
+
+  it("explicit Back to My Draws clears the memory", async () => {
+    storageSave(seededState("mem-draw", "Memory Event"));
+    render(Shell);
+    await drive("#/draw-prep/draw/mem-draw");
+    await screen.findByText("Group 1");
+
+    fireEvent.click(screen.getByRole("button", { name: /Back to My Draws/ }));
+    await screen.findByRole("region", { name: "My Draws" });
+
+    await drive("#/");
+    expect(document.querySelector('a[href="#/draw-prep"]')).not.toBeNull();
+    expect(document.querySelector('a[href="#/draw-prep/draw/mem-draw"]')).toBeNull();
+  });
+
+  it("opening a fresh draw resets the mobile sub-tab to Groups", async () => {
+    storageSave(seededState("draw-x", "First Event"));
+    storageSave(seededState("draw-y", "Second Event"));
+    render(Shell);
+    await drive("#/draw-prep/draw/draw-x");
+    await screen.findByText("Group 1");
+
+    fireEvent.click(screen.getByRole("button", { name: "KO Chart" }));
+    await flush();
+    expect(groupsPanel()).toHaveClass("hidden"); // KO Chart active on draw X
+
+    fireEvent.click(screen.getByRole("button", { name: /Back to My Draws/ }));
+    await screen.findByRole("region", { name: "My Draws" });
+    fireEvent.click(screen.getByRole("button", { name: /Second Event/ }));
+    await screen.findByText("Group 1"); // draw Y's editing view
+
+    // Y opened on Groups despite X sitting on KO Chart when we left it.
+    expect(groupsPanel()).not.toHaveClass("hidden");
   });
 });
