@@ -58,8 +58,9 @@ function groupCard(container: HTMLElement, n: number): HTMLElement {
   const heading = Array.from(container.querySelectorAll("h3")).find(
     (h) => h.textContent!.trim() === `Group ${n}`
   );
-  if (!heading) throw new Error(`Group ${n} card not found`);
-  return heading.parentElement!;
+  const card = heading?.closest(".rounded-lg");
+  if (!card) throw new Error(`Group ${n} card not found`);
+  return card as HTMLElement;
 }
 
 function toggleBox(card: HTMLElement): HTMLInputElement {

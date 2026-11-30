@@ -104,7 +104,9 @@ describe("DrawPrep export/import of a kept hidden runner-up", () => {
     });
     await screen.findByText("Group 1");
     const headings = Array.from(reloaded.querySelectorAll("h3"));
-    const g1 = headings.find((h) => h.textContent!.trim() === "Group 1")!.parentElement!;
+    const g1 = headings
+      .find((h) => h.textContent!.trim() === "Group 1")!
+      .closest(".rounded-lg") as HTMLElement;
     expect(g1.textContent).not.toContain("Runner-up");
     unmountReloaded();
   });

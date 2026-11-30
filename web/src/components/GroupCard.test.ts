@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, fireEvent, cleanup } from "@testing-library/svelte";
+import { render, fireEvent, cleanup, screen } from "@testing-library/svelte";
 import GroupCard from "./GroupCard.svelte";
 
 afterEach(cleanup);
@@ -269,6 +269,111 @@ describe("GroupCard", () => {
         field: "hasRunnerUp",
         value: false,
       });
+    });
+  });
+
+  describe("toggle on the title line", () => {
+    function renderCard(props = {}) {
+      const onUpdate = vi.fn();
+      const rendered = render(GroupCard, {
+        props: {
+          group: makeGroup({
+            winner: { na: "", name: "", position: 1 },
+            runnerUp: { na: "MAS", name: "Ali", position: null },
+          }),
+          groupIndex: 3,
+          availableWinnerPositions: [],
+          availableRunnerUpPositions: [],
+          untickEffect: { recordHasDetails: true, clearsRunnerUpOf: [1] },
+          onUpdate,
+          ...props,
+        },
+      });
+      return { onUpdate, ...rendered };
+    }
+
+    it("holds the box and the words in one content-sized label beside the title", () => {
+      const { container } = renderCard();
+      const box = container.querySelector("input[type='checkbox']")!;
+      const label = box.closest("label")!;
+      expect(label.textContent!.trim()).toBe("Has runner-up");
+      // the label contains nothing but the checkbox and the words
+      expect(label.querySelectorAll("input, select, button, textarea").length).toBe(1);
+      const heading = Array.from(container.querySelectorAll("h3")).find(
+        (h) => h.textContent!.trim() === "Group 3"
+      )!;
+      // the label sits beside the group title, not inside the heading
+      expect(label).not.toBe(heading);
+      expect(heading.parentElement).toBe(label.parentElement);
+    });
+
+    it("the heading reads the group alone and the box names the group", () => {
+      const { container } = renderCard();
+      const heading = Array.from(container.querySelectorAll("h3")).find(
+        (h) => h.textContent!.trim() === "Group 3"
+      )!;
+      expect(heading.textContent!.trim()).toBe("Group 3");
+      expect(
+        screen.getByRole("checkbox", { name: "Group 3 has runner-up" })
+      ).toBeInTheDocument();
+    });
+
+    it("no checkbox sits between the Winner row and the Runner-up row", () => {
+      const { container } = renderCard();
+      // exactly one checkbox, above the Winner row
+      const boxes = container.querySelectorAll("input[type='checkbox']");
+      expect(boxes.length).toBe(1);
+      const heading = Array.from(container.querySelectorAll("h3"))[0];
+      const titleRow = heading.parentElement!;
+      const winnerRow = titleRow.nextElementSibling!;
+      expect(winnerRow.textContent).toContain("Winner");
+      expect(titleRow.compareDocumentPosition(winnerRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("clicking the words unticks through the same confirm path as the box", async () => {
+      vi.stubGlobal("confirm", vi.fn(() => true));
+      const { container, onUpdate } = renderCard();
+      const words = Array.from(container.querySelectorAll("span")).find(
+        (s) => s.textContent === "Has runner-up"
+      )!;
+      await fireEvent.click(words);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(onUpdate).toHaveBeenCalledWith({
+        groupIndex: 2,
+        field: "hasRunnerUp",
+        value: false,
+      });
+      vi.unstubAllGlobals();
+    });
+
+    it("clicking the title line to the right of the words does nothing", async () => {
+      vi.stubGlobal("confirm", vi.fn(() => false));
+      const { container, onUpdate } = renderCard();
+      const heading = Array.from(container.querySelectorAll("h3"))[0];
+      await fireEvent.click(heading.parentElement!);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(onUpdate).not.toHaveBeenCalled();
+      vi.unstubAllGlobals();
+    });
+
+    it("clicking the words on an unticked group ticks it with no dialog", async () => {
+      vi.stubGlobal("confirm", vi.fn(() => false));
+      const { container, onUpdate } = renderCard({
+        group: makeGroup({ hasRunnerUp: false, runnerUp: null }),
+        untickEffect: { recordHasDetails: true, clearsRunnerUpOf: [1] },
+      });
+      const words = Array.from(container.querySelectorAll("span")).find(
+        (s) => s.textContent === "Has runner-up"
+      )!;
+      await fireEvent.click(words);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(onUpdate).toHaveBeenCalledWith({
+        groupIndex: 2,
+        field: "hasRunnerUp",
+        value: true,
+        runnerUp: { na: "", name: "", position: null },
+      });
+      vi.unstubAllGlobals();
     });
   });
 });

@@ -84,7 +84,20 @@
 </script>
 
 <div class="border border-gray-200 rounded-lg p-3 mb-3 shadow-sm">
-  <h3 class="font-bold text-sm text-gray-700 mb-2">Group {groupIndex}</h3>
+  <!-- Title line: the toggle is a content-sized label beside the group title -->
+  <div class="flex items-center gap-2 mb-4 flex-wrap">
+    <h3 class="font-bold text-sm text-gray-700">Group {groupIndex}</h3>
+    <label class="flex items-center gap-2 cursor-pointer py-1">
+      <input
+        type="checkbox"
+        checked={group.hasRunnerUp}
+        onchange={toggleRunnerUp}
+        class="rounded"
+        aria-label={`Group ${groupIndex} has runner-up`}
+      />
+      <span class="text-xs text-gray-600">Has runner-up</span>
+    </label>
+  </div>
 
   <!-- Winner row -->
   <div class="flex items-center gap-2 mb-2 flex-wrap">
@@ -117,17 +130,6 @@
       </select>
     {/key}
   </div>
-
-  <!-- Runner-up checkbox -->
-  <label class="flex items-center gap-2 mb-2 cursor-pointer">
-    <input
-      type="checkbox"
-      checked={group.hasRunnerUp}
-      onchange={toggleRunnerUp}
-      class="rounded"
-    />
-    <span class="text-xs text-gray-600">Has runner-up</span>
-  </label>
 
   <!-- Runner-up row -->
   {#if group.hasRunnerUp && group.runnerUp}
