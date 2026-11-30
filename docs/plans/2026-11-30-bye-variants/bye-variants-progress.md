@@ -8,9 +8,9 @@ Setup: n/a
 
 Started: 2026-11-30T12:08:39Z
 
-Last updated: 2026-11-30T12:20:21.055Z
+Last updated: 2026-11-30T13:07:27.339Z
 
-Feature phase: ship-paused
+Feature phase: done
 
 ## Requirements
 | # | Done | Requirement | Per-req ceremony | Commit |
