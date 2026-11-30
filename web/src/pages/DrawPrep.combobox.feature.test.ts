@@ -85,6 +85,25 @@ describe("DrawPrep feature acceptance: position combobox", () => {
     vi.unstubAllGlobals();
   });
 
+  it("the runner-up picker lists exactly DrawPrep's opposite-half pool for its group", async () => {
+    const container = await renderDraw(buildState(undrawnGroups()));
+    const card = groupCard(container, 1);
+
+    // place Group 1's winner at position 1
+    const winnerBox = comboboxInputs(card)[0];
+    await fireEvent.focus(winnerBox);
+    await fireEvent.input(winnerBox, { target: { value: "1" } });
+    await fireEvent.keyDown(winnerBox, { key: "Enter" });
+
+    // Group 1's runner-up pool = base runner-ups in the opposite half of 1 (round 16)
+    const ruBox = comboboxInputs(card)[1];
+    const list = document.getElementById(ruBox.getAttribute("aria-controls")!);
+    const choices = Array.from(list!.querySelectorAll('[role="option"]')).map((o) =>
+      o.textContent!.trim()
+    );
+    expect(choices).toEqual(["13", "14"]);
+  });
+
   it("places a winner and a runner-up by typing a prefix + Enter, then clears the runner-up with ×", async () => {
     const container = await renderDraw(buildState(undrawnGroups()));
     const card = groupCard(container, 1);
@@ -97,7 +116,7 @@ describe("DrawPrep feature acceptance: position combobox", () => {
     await fireEvent.keyDown(winnerBox, { key: "Enter" });
 
     expect(chartLabels(container, 1)).toEqual(["Tan A (TAN)", "Tan A (TAN)"]);
-    expect(storedGroups()![0].winner.position).toBe(1);
+    // storage persists on unmount; asserted after cleanup below
 
     // Runner-up of Group 1: opposite half of position 1 in round 16 → pool [13, 14];
     // "1" matches both; Enter commits the highlighted first match (13).

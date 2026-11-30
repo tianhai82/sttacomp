@@ -49,6 +49,24 @@ describe("GroupCard", () => {
     expect(options).toContain("8");
   });
 
+  it("shows the committed own position in the dropdown even when unavailable", async () => {
+    const { container } = render(GroupCard, {
+      props: {
+        group: makeGroup({ winner: { na: "", name: "", position: 9 } }),
+        groupIndex: 1,
+        availableWinnerPositions: [1, 4, 5, 8], // 9 is this card's own committed slot
+        availableRunnerUpPositions: [2, 3],
+        onUpdate: vi.fn(),
+      },
+    });
+    const input = container.querySelector("input[role='combobox']")!;
+    await fireEvent.focus(input);
+    const options = Array.from(container.querySelectorAll('[role="option"]')).map(
+      (o) => o.textContent!.trim()
+    );
+    expect(options).toEqual(expect.arrayContaining(["1", "4", "5", "8", "9"]));
+  });
+
   it("calls onUpdate when winner name is entered", async () => {
     const onUpdate = vi.fn();
     const { container } = render(GroupCard, {

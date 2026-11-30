@@ -248,3 +248,27 @@ describe("PositionCombobox — R3 clearing a committed position", () => {
     expect(onCommit).toHaveBeenCalledWith(null); // the query was never blur-committed
   });
 });
+
+describe("PositionCombobox — R4 guard: only pool positions committable", () => {
+  it("no commit path can produce a number outside the pool", async () => {
+    const { onCommit, container, input } = renderCombobox();
+    // Enter and blur on a nonexistent number dispatch nothing
+    await fireEvent.focus(input);
+    await type(input, "48");
+    await press(input, "Enter");
+    await fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+    // the only clickable dispatch is a pool member
+    const opts = container.querySelectorAll('[role="option"]');
+    await fireEvent.mouseDown(opts[opts.length - 1]);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith(8);
+  });
+
+  it("shows the committed value as display text even when absent from the pool", () => {
+    // the re-add-own rule lives in GroupCard's derivation; the component renders
+    // exactly the pool it is given while displaying the committed number
+    const { input } = renderCombobox({ positions: [1, 4, 5, 8], value: 9 });
+    expect(input.value).toBe("9");
+  });
+});
