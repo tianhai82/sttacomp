@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 — Scenario sheets on Draw Positions (v2.3.0)
+
+- When runner-ups are fewer than winners, the Draw Positions sheet now shows the most even legal layout plus a note listing exactly what changes per case, phrased as the referee's card workflow: which runner-up cards to discard and which bye-pool cards go into the runner-up draw
+- Even missing counts (2, 4, 6…) add an advice line: draw those winners to different halves — the printed numbers already match that recommendation
+- Sheet numbers are guaranteed to match the Do Draw tab's dropdowns: both tabs compute through one shared release rule, pinned by a cross-tab consistency test suite (see docs/adr/0002)
+- Legacy behavior unchanged when runner-ups equal winners or are zero; whole-number counts up to 128 winners accepted on the scenario path — larger or fractional input shows an error instead of an unusable sheet
+
 ## 2026-11-30 — Typable position picker
 
 - Both position pickers on a group card are now typable: focus shows every available position, typing digits filters by prefix, Enter places the highlighted position — no more scrolling long number lists (v2.2.0)
