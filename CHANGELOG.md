@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-30 — Tab retention & red favicon (v2.4.0)
+
+- Switching the header tabs no longer resets anything: both pages stay mounted and the URL only toggles visibility — the Draw Positions sheet (inputs, Ascending toggle, scenario notes), the open draw in Do Draw (not the My Draws list), the mobile Groups/KO Chart sub-tab, and a half-filled setup form all survive the switch (see docs/adr/0003)
+- The Do Draw tab remembers the sub-view you left: editing a draw, tab away, tab back returns to that draw; an explicit "← Back to My Draws" is respected and lands on the list
+- Opening, confirming, or importing a draw always starts on the Groups sub-tab; the KO Chart sub-tab still survives tab switches
+- Tabs now highlight on every route — including while editing a draw, where previously neither tab lit up — and mistyped URLs show the nearest sensible view instead of a blank page
+- The browser-tab favicon is the paddle motif in the brand red (SVG favicon, PNG kept as fallback)
+
 ## 2026-11-30 — Scenario sheets on Draw Positions (v2.3.0)
 
 - When runner-ups are fewer than winners, the Draw Positions sheet now shows the most even legal layout plus a note listing exactly what changes per case, phrased as the referee's card workflow: which runner-up cards to discard and which bye-pool cards go into the runner-up draw
