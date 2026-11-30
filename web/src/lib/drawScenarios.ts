@@ -39,7 +39,6 @@ export function releaseOppositeHalfSlots(
   topReleases: number,
   bottomReleases: number
 ): ReleaseResult {
-  void round; // half membership derives from the slots themselves; round is carried for call-site clarity
   const top = baseRunnerups.filter((p) => p <= round / 2);
   const bottom = baseRunnerups.filter((p) => p > round / 2);
   const topResult = releaseFromHalf(top, topReleases);

@@ -137,6 +137,20 @@ describe("Draw Positions scenario sheets (feature)", () => {
     expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([]);
   });
 
+  it("8 winners / 4 runner-ups: five scenarios collapse into the compact dropdown, default preselected", async () => {
+    await calculateSheet("8", "4");
+    expect(scenarioButtons()).toHaveLength(0); // more than four → dropdown, not buttons
+
+    const select = screen.getByRole("combobox") as HTMLSelectElement;
+    expect(select.options).toHaveLength(5);
+    expect(Number(select.value)).toBe(2); // default: most even split (h=2)
+
+    select.value = "4";
+    await fireEvent.change(select);
+    const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
+    expect(byes).toEqual([10, 11, 14, 15]);
+  });
+
   it("every scenario's lists partition the round together with the winners", async () => {
     for (const [w, r] of [[8, 7], [8, 6], [8, 2], [5, 4], [5, 3], [16, 12]] as const) {
       const base = await calculateDraws({ winners: w, runnerups: w });
