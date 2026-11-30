@@ -72,7 +72,7 @@ function doDrawActiveRunnerUps(untickedWinnerPosition: number): number[] {
     hasRunnerUp: i !== 0,
     runnerUp: i === 0 ? null : { na: "", name: `R${i + 1}`, position: null },
   }));
-  const state = { ...base, groups } as DrawPrepState;
+  const state: DrawPrepState = { ...base, groups };
   return deriveActivePositions(state).runnerups;
 }
 
@@ -109,8 +109,39 @@ describe("Draw Positions scenario sheets (feature)", () => {
     expect(rus).not.toContain(15);
     expect(rus).toHaveLength(7);
 
+    // The bracket preview re-renders with the selected scenario's slots:
+    // SplitDraw strips the "pos: " prefix, so read pos spans paired with BYE labels
+    const byePositions = Array.from(document.body.querySelectorAll("span"))
+      .filter((s) => s.nextElementSibling?.textContent === "BYE")
+      .map((s) => Number(s.textContent));
+    expect(byePositions).toContain(15);
+    expect(byePositions).not.toContain(2);
+
     const doDrawRus = doDrawActiveRunnerUps(1); // runner-up-less winner seated top
     expect([...doDrawRus].sort((a, b) => a - b)).toEqual(rus);
+  });
+
+  it("8 winners / 3 runner-ups (5 missing, the <=4 button boundary): four scenarios, most even default", async () => {
+    await calculateSheet("8", "3");
+    expect(scenarioButtons()).toHaveLength(4);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(pressedScenario()).toMatch(/2 of 5/);
+    const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
+    expect(byes).toEqual([2, 3, 7, 10, 15]);
+  });
+
+  it("unbounded or fractional counts on the scenario path show the input error, not a sheet", async () => {
+    async function expectInputError(winners: string, runnerups: string) {
+      render(Draw, {});
+      fireEvent.input(screen.getByLabelText("Total no. of winners"), { target: { value: winners } });
+      fireEvent.input(screen.getByLabelText("Total no. of runner-ups"), { target: { value: runnerups } });
+      fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
+      await screen.findByText(/whole numbers/i);
+      expect(scenarioButtons()).toHaveLength(0);
+      cleanup();
+    }
+    await expectInputError("100000", "50000");
+    await expectInputError("3.5", "1");
   });
 
   it("8 winners / 6 runner-ups: three scenarios, most even split selected by default", async () => {
@@ -155,10 +186,7 @@ describe("Draw Positions scenario sheets (feature)", () => {
     for (const [w, r] of [[8, 7], [8, 6], [8, 2], [5, 4], [5, 3], [16, 12]] as const) {
       const base = await calculateDraws({ winners: w, runnerups: w });
       const { buildDrawScenarios } = await import("../lib/drawScenarios");
-      const scenarios = buildDrawScenarios(
-        { winners: base.winners, runnerups: base.runnerups, byes: base.byes, round: base.rounds },
-        w - r
-      );
+      const scenarios = buildDrawScenarios(base, w - r);
       expect(scenarios.length).toBeGreaterThan(0);
       const round = base.rounds;
       for (const s of scenarios) {

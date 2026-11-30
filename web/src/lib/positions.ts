@@ -1,6 +1,6 @@
 // web/src/lib/positions.ts
 import type { Group, DrawPrepState } from "./types";
-import { releaseOppositeHalfSlots } from "./drawScenarios";
+import { releaseOppositeHalfSlots, isTopHalf } from "./drawScenarios";
 
 export interface ActivePositions {
   winners: number[];
@@ -22,10 +22,13 @@ export interface ActivePositions {
  */
 export function deriveActivePositions(state: DrawPrepState): ActivePositions {
   const placedUnticked = state.groups.filter(
-    (group) => !group.hasRunnerUp && group.winner.position !== null
+    (group): group is Group & { winner: { position: number } } =>
+      !group.hasRunnerUp && group.winner.position !== null
   );
   // A winner in the bottom half releases from the top sublist, and vice versa
-  const topReleases = placedUnticked.filter((g) => g.winner.position! > state.round / 2).length;
+  const topReleases = placedUnticked.filter(
+    (group) => !isTopHalf(group.winner.position, state.round)
+  ).length;
   const bottomReleases = placedUnticked.length - topReleases;
   const { releasedTop, releasedBottom, released: releasedList } = releaseOppositeHalfSlots(
     state.baseRunnerUpPositions,
@@ -38,9 +41,8 @@ export function deriveActivePositions(state: DrawPrepState): ActivePositions {
   const byes = [...state.baseByePositions];
   let topIndex = 0;
   let bottomIndex = 0;
-  for (const group of placedUnticked) {
-    const winnerPos = group.winner.position!;
-    if (winnerPos > state.round / 2) {
+  for (const { winner } of placedUnticked) {
+    if (!isTopHalf(winner.position, state.round)) {
       // Releases from the top half: take the next slot in its release sequence
       if (topIndex < releasedTop.length) byes.push(releasedTop[topIndex++]);
     } else {
@@ -89,10 +91,7 @@ export function isInOppositeHalf(
   winnerPos: number,
   round: number
 ): boolean {
-  const half = round / 2;
-  const posInTop = pos <= half;
-  const winnerInTop = winnerPos <= half;
-  return posInTop !== winnerInTop;
+  return isTopHalf(pos, round) !== isTopHalf(winnerPos, round);
 }
 
 /**

@@ -4,6 +4,12 @@
 // remaining candidate of that half's sublist (base-array order) first.
 // Both the 'Do Draw' tab (via positions.ts) and the 'Draw Positions' tab
 // (scenarios) compute through this primitive so their numbers cannot drift.
+import type { DrawResult } from "./calculateDraw";
+
+/** Top half of a round: positions 1..round/2. Single definition of the boundary. */
+export function isTopHalf(pos: number, round: number): boolean {
+  return pos <= round / 2;
+}
 
 export interface ReleaseResult {
   /** Remaining active runner-up slots, in base-array order. */
@@ -39,8 +45,8 @@ export function releaseOppositeHalfSlots(
   topReleases: number,
   bottomReleases: number
 ): ReleaseResult {
-  const top = baseRunnerups.filter((p) => p <= round / 2);
-  const bottom = baseRunnerups.filter((p) => p > round / 2);
+  const top = baseRunnerups.filter((p) => isTopHalf(p, round));
+  const bottom = baseRunnerups.filter((p) => !isTopHalf(p, round));
   const topResult = releaseFromHalf(top, topReleases);
   const bottomResult = releaseFromHalf(bottom, bottomReleases);
   const kept = new Set([...topResult.kept, ...bottomResult.kept]);
@@ -53,13 +59,6 @@ export function releaseOppositeHalfSlots(
 }
 
 // Scenario sheets ------------------------------------------------------------
-
-export interface ScenarioBase {
-  winners: number[];
-  runnerups: number[];
-  byes: number[];
-  round: number;
-}
 
 export interface DrawScenario {
   /** Runner-up-less winners drawn to the upper half in this scenario (h). */
@@ -78,19 +77,25 @@ export interface DrawScenario {
  * h of them in the upper half means h releases from the bottom runner-up
  * sublist and missing−h from the top sublist. The feasible range is bounded by
  * the winner slots each half holds, so every scenario is a legal draw.
+ *
+ * Capacity invariant: each half of a balanced base holds at least as many
+ * runner-up slots as the opposite half holds winner slots (draw.ts's bye
+ * prefixes alternate halves, and its redraw fallback keeps the split even), so
+ * no feasible scenario ever clamps — the partition tests pin the bye-count
+ * formula that would fail first if a future base broke this.
  */
-export function buildDrawScenarios(base: ScenarioBase, missing: number): DrawScenario[] {
-  const half = base.round / 2;
-  const topWinners = base.winners.filter((p) => p <= half).length;
+export function buildDrawScenarios(base: DrawResult, missing: number): DrawScenario[] {
+  const half = base.rounds / 2;
+  const topWinners = base.winners.filter((p) => isTopHalf(p, base.rounds)).length;
   const bottomWinners = base.winners.length - topWinners;
   const hLo = Math.max(0, missing - bottomWinners);
   const hHi = Math.min(missing, topWinners);
   const scenarios: DrawScenario[] = [];
   for (let h = hLo; h <= hHi; h++) {
-    const result = releaseOppositeHalfSlots(base.runnerups, base.round, missing - h, h);
+    const result = releaseOppositeHalfSlots(base.runnerups, base.rounds, missing - h, h);
     scenarios.push({
       upperCount: h,
-      round: base.round,
+      round: base.rounds,
       winners: [...base.winners],
       runnerups: result.runnerups,
       byes: [...base.byes, ...result.released],

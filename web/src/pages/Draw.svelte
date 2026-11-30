@@ -24,6 +24,7 @@
   let scenarios = $state([]);
   let selectedScenario = $state(0);
   let missingCount = $state(0);
+  let winnerSlots = $state([]);
 
   let winnersGrpsOf4 = $derived(groupInto4s(winnersPositionDisplay));
   let runnerUpsGrpsOf4 = $derived(groupInto4s(runnerUpsPositions));
@@ -44,7 +45,6 @@
     return "=" + (Math.pow(2, Math.floor(Math.log2(n - 1))) + 1);
   }
 
-  let seedOrder = [];
   function buildPlayers(winnersList, runnerupsList, byesList) {
     const list = [];
     for (let i = 0; i < round; i++) {
@@ -62,7 +62,7 @@
     return list;
   }
 
-  function applyScenarioLists(winnersList, runnerupsList, byesList) {
+  function renderSheet(winnersList, runnerupsList, byesList) {
     players = buildPlayers(winnersList, runnerupsList, byesList);
     winnersPositions = [...winnersList];
     runnerUpsPositions = [...runnerupsList].sort(numberOrder);
@@ -78,21 +78,27 @@
     round = 0;
     scenarios = [];
     const missing = winners - runnerups;
-    const useScenarios = runnerups > 0 && missing > 0;
-    calculatePromise = calculateDraws({ winners, runnerups: useScenarios ? winners : runnerups }).then((data) => {
+    const wantsScenarios = runnerups > 0 && missing > 0;
+    // Scenario materialization scales with the bracket, so guard the scenario
+    // path with the same whole-number bound the Do Draw page uses for groups;
+    // the legacy paths keep their pre-existing behavior untouched.
+    if (wantsScenarios && (!Number.isInteger(winners) || !Number.isInteger(runnerups) || winners > 128)) {
+      calculatePromise = Promise.reject(
+        new Error("Enter whole numbers — winners up to 128, runner-ups from 0 to winners.")
+      );
+      return;
+    }
+    calculatePromise = calculateDraws({ winners, runnerups: wantsScenarios ? winners : runnerups }).then((data) => {
       round = data.rounds;
-      seedOrder = data.winners;
+      winnerSlots = data.winners;
       missingCount = missing;
-      if (useScenarios) {
-        scenarios = buildDrawScenarios(
-          { winners: data.winners, runnerups: data.runnerups, byes: data.byes, round: data.rounds },
-          missing
-        );
+      if (wantsScenarios) {
+        scenarios = buildDrawScenarios(data, missing);
         selectedScenario = defaultScenarioIndex(scenarios, missing);
         const chosen = scenarios[selectedScenario];
-        applyScenarioLists(seedOrder, chosen.runnerups, chosen.byes);
+        renderSheet(winnerSlots, chosen.runnerups, chosen.byes);
       } else {
-        applyScenarioLists(data.winners, data.runnerups, data.byes);
+        renderSheet(data.winners, data.runnerups, data.byes);
       }
     });
   }
@@ -101,7 +107,7 @@
     const chosen = scenarios[idx];
     if (!chosen) return;
     selectedScenario = idx;
-    applyScenarioLists(seedOrder, chosen.runnerups, chosen.byes);
+    renderSheet(winnerSlots, chosen.runnerups, chosen.byes);
   }
 </script>
 

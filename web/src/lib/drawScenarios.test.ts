@@ -36,6 +36,13 @@ describe("releaseOppositeHalfSlots", () => {
     expect(result.runnerups).toHaveLength(4);
   });
 
+  it("clamps the bottom half symmetrically on over-capacity", () => {
+    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 0, 99);
+    expect(new Set(result.released)).toEqual(new Set([11, 14, 10, 15]));
+    expect(result.released).toHaveLength(4);
+    expect(result.runnerups).toHaveLength(4);
+  });
+
   it("leaves a half untouched at zero releases", () => {
     const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 0, 0);
     expect(result.released).toEqual([]);
@@ -53,8 +60,7 @@ describe("releaseOppositeHalfSlots", () => {
 // Scenario builder ----------------------------------------------------------
 
 async function balancedBase(winners: number) {
-  const data = await calculateDraws({ winners, runnerups: winners });
-  return { winners: data.winners, runnerups: data.runnerups, byes: data.byes, round: data.rounds };
+  return calculateDraws({ winners, runnerups: winners });
 }
 
 describe("buildDrawScenarios", () => {
@@ -83,7 +89,7 @@ describe("buildDrawScenarios", () => {
 
   it("5 winners (bracket larger than twice the winners): missing 1 and 2 stay on the balanced round", async () => {
     const base = await balancedBase(5);
-    expect(base.round).toBe(16);
+    expect(base.rounds).toBe(16);
     expect(buildDrawScenarios(base, 1).map((s) => s.upperCount)).toEqual([0, 1]);
     expect(buildDrawScenarios(base, 2).map((s) => s.upperCount)).toEqual([0, 1, 2]);
   });
@@ -92,10 +98,10 @@ describe("buildDrawScenarios", () => {
     for (const [w, r] of [[8, 7], [8, 2], [5, 4], [16, 12]] as const) {
       const base = await balancedBase(w);
       for (const s of buildDrawScenarios(base, w - r)) {
-        expect(s.round).toBe(base.round);
+        expect(s.round).toBe(base.rounds);
         const all = [...s.winners, ...s.runnerups, ...s.byes];
-        expect(new Set(all).size).toBe(base.round);
-        expect(s.byes).toHaveLength(base.round - w - r);
+        expect(new Set(all).size).toBe(base.rounds);
+        expect(s.byes).toHaveLength(base.rounds - w - r);
       }
     }
   });
@@ -130,7 +136,7 @@ describe("defaultScenarioIndex", () => {
 describe("scenarioLabel", () => {
   it("names the half for a single missing runner-up", () => {
     const scenarios = buildDrawScenarios(
-      { winners: [1, 16, 9, 8, 12, 5, 13, 4], runnerups: [11, 6, 14, 3, 10, 7, 15, 2], byes: [], round: 16 },
+      { rounds: 16, winners: [1, 16, 9, 8, 12, 5, 13, 4], runnerups: [11, 6, 14, 3, 10, 7, 15, 2], byes: [] },
       1
     );
     expect(scenarioLabel(scenarios[0], 1)).toBe("Winner without runner-up drawn to the lower half");
@@ -139,7 +145,7 @@ describe("scenarioLabel", () => {
 
   it("counts the upper-half winners for several missing runner-ups", () => {
     const scenarios = buildDrawScenarios(
-      { winners: [1, 16, 9, 8, 12, 5, 13, 4], runnerups: [11, 6, 14, 3, 10, 7, 15, 2], byes: [], round: 16 },
+      { rounds: 16, winners: [1, 16, 9, 8, 12, 5, 13, 4], runnerups: [11, 6, 14, 3, 10, 7, 15, 2], byes: [] },
       4
     );
     expect(scenarioLabel(scenarios[2], 4)).toBe("2 of 4 winners without runner-up in the upper half");

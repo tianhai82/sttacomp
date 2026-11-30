@@ -125,4 +125,4 @@ Counts entered → `calculateDraws({ winners, runnerups: winners })` (same call 
 - Given counts where runner-ups equal winners or are zero, When the calculation runs, Then the sheet is byte-for-byte the layout produced before this change.
 - Given the full existing suite plus the new unit, consistency, and component tests, When everything runs, Then all pass, including the untouched DrawPrep suite proving the R2 refactor changed no behavior.
 
-### Feature review: auto
+### Feature review: parallel
