@@ -201,3 +201,26 @@ describe("Shell (R3: tab highlighting matches the shown view)", () => {
     inactive(tabs().doDraw);
   });
 });
+
+describe("Shell (R4: unknown locations render a sensible page)", () => {
+  it("a draw-prep-prefixed garbage hash shows the Do Draw list, no redirect", async () => {
+    render(Shell);
+    await drive("#/draw-prep/foo");
+    await flush();
+
+    expect(pageWrapper("draw-prep")).not.toHaveClass("hidden");
+    expect(pageWrapper("positions")).toHaveClass("hidden");
+    // Parse fails -> list mode, and the hash is left alone.
+    expect(screen.getByRole("region", { name: "My Draws" })).toBeInTheDocument();
+    expect(window.location.hash).toBe("#/draw-prep/foo");
+  });
+
+  it("a trailing-slash editing hash still resolves the draw", async () => {
+    storageSave(seededState("ts-draw", "Trailing Event"));
+    render(Shell);
+    await drive("#/draw-prep/draw/ts-draw/");
+    await flush();
+    await screen.findByText("Group 1");
+    expect(screen.getByDisplayValue("Tan A")).toBeInTheDocument();
+  });
+});
