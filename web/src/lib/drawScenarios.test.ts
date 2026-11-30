@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { releaseOppositeHalfSlots, buildDrawScenarios } from "./drawScenarios";
+import {
+  releaseOppositeHalfSlots,
+  buildDrawScenarios,
+  defaultScenarioIndex,
+  scenarioLabel,
+} from "./drawScenarios";
 import { calculateDraws } from "./calculateDraw";
 
 // Balanced base for 8 winners (winners + winners runner-up slots, round 16)
@@ -93,5 +98,50 @@ describe("buildDrawScenarios", () => {
         expect(s.byes).toHaveLength(base.round - w - r);
       }
     }
+  });
+});
+
+// Default selection and labels ----------------------------------------------
+
+describe("defaultScenarioIndex", () => {
+  it("picks the most even split (⌊missing/2⌋ clamped) for 8 winners", async () => {
+    const base = await balancedBase(8);
+    for (let missing = 1; missing <= 6; missing++) {
+      const scenarios = buildDrawScenarios(base, missing);
+      const h = scenarios[defaultScenarioIndex(scenarios, missing)].upperCount;
+      const hLo = Math.max(0, missing - 4);
+      const hHi = Math.min(missing, 4);
+      expect(h).toBe(Math.min(Math.max(Math.floor(missing / 2), hLo), hHi));
+    }
+  });
+
+  it("for missing 1..4 with 8 winners the default scenario equals today's count-based template (as sets)", async () => {
+    for (let missing = 1; missing <= 4; missing++) {
+      const base = await balancedBase(8);
+      const scenarios = buildDrawScenarios(base, missing);
+      const chosen = scenarios[defaultScenarioIndex(scenarios, missing)];
+      const today = await calculateDraws({ winners: 8, runnerups: 8 - missing });
+      expect(new Set(chosen.byes)).toEqual(new Set(today.byes));
+      expect(new Set(chosen.runnerups)).toEqual(new Set(today.runnerups));
+    }
+  });
+});
+
+describe("scenarioLabel", () => {
+  it("names the half for a single missing runner-up", () => {
+    const scenarios = buildDrawScenarios(
+      { winners: [1, 16, 9, 8, 12, 5, 13, 4], runnerups: [11, 6, 14, 3, 10, 7, 15, 2], byes: [], round: 16 },
+      1
+    );
+    expect(scenarioLabel(scenarios[0], 1)).toBe("Winner without runner-up drawn to the lower half");
+    expect(scenarioLabel(scenarios[1], 1)).toBe("Winner without runner-up drawn to the upper half");
+  });
+
+  it("counts the upper-half winners for several missing runner-ups", () => {
+    const scenarios = buildDrawScenarios(
+      { winners: [1, 16, 9, 8, 12, 5, 13, 4], runnerups: [11, 6, 14, 3, 10, 7, 15, 2], byes: [], round: 16 },
+      4
+    );
+    expect(scenarioLabel(scenarios[2], 4)).toBe("2 of 4 winners without runner-up in the upper half");
   });
 });

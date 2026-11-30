@@ -99,3 +99,29 @@ export function buildDrawScenarios(base: ScenarioBase, missing: number): DrawSce
   }
   return scenarios;
 }
+
+/**
+ * Index of the scenario a referee sees first: the most even split of the
+ * runner-up-less winners across halves. For power-of-2 winner counts this is
+ * exactly the sheet the old count-based template printed.
+ */
+export function defaultScenarioIndex(scenarios: DrawScenario[], missing: number): number {
+  const target = Math.floor(missing / 2);
+  let best = 0;
+  for (let i = 1; i < scenarios.length; i++) {
+    if (Math.abs(scenarios[i].upperCount - target) < Math.abs(scenarios[best].upperCount - target)) {
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** Referee-facing wording for a scenario selector option. */
+export function scenarioLabel(scenario: DrawScenario, missing: number): string {
+  if (missing <= 1) {
+    return scenario.upperCount === 0
+      ? "Winner without runner-up drawn to the lower half"
+      : "Winner without runner-up drawn to the upper half";
+  }
+  return `${scenario.upperCount} of ${missing} winners without runner-up in the upper half`;
+}
