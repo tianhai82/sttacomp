@@ -55,14 +55,14 @@ never produces (no event has > 128 groups; DrawPrep enforces the same bound).
 The 'Draw Positions' tab no longer prints a single fixed bye layout when runner-ups are fewer than winners: it computes every feasible half-distribution of the runner-up-less winners as a scenario and lets the referee switch once the winner draw is known. Both tabs now derive releases through one shared primitive, so sheet numbers are legal Do Draw dropdown numbers by construction, pinned by a permanent consistency suite.
 
 ### Flow
-- **Spine** — `Draw.svelte calculate() -> [R5] calculateDraws({winners, runnerups: winners}) -> [R3] buildDrawScenarios -> [R4] defaultScenarioIndex -> renderSheet -> Winners/Runner-Ups/Byes sections + SplitDraw preview`
+- **Spine** — `Draw.svelte calculate() -> [R5] calculateDraws({winners, runnerups: winners}) -> [R3] buildDrawScenarios -> [R4] defaultScenarioIndex -> renderSheet (default scenario) -> Winners/Runner-Ups/Byes sections + SplitDraw preview + noteLines`
 - **Branches**
-  - `runnerups === winners or runnerups === 0` -> legacy template path, no selector — was: always the single count-based template [R5]
+  - `runnerups === winners or runnerups === 0` -> legacy template path, no note — was: always the single count-based template [R5]
   - `scenario path with fractional or >128 counts` -> error banner, no sheet — was: no input validation on this page [R5]
-  - `scenarios > 4` -> compact dropdown; otherwise segmented buttons with aria-pressed [R5]
+  - `even missing count (>=2)` -> advice line: draw those winners to different halves [R5]
+  - `each alternate scenario` -> note line naming only the swapped bye numbers (runner-up slots swap with them) — was: full-scenario selector switching the whole sheet [R5]
   - `group.hasRunnerUp === false && winner placed` -> releases one opposite-half slot per half-count via the shared primitive, re-emitted in group order — was: per-group candidate scan inside deriveActivePositions [R2]
   - `release counts exceed a half's capacity` -> clamped, never null/duplicate slots [R1]
-  - `stale selector index after recalculating` -> calculate() rebuilds scenarios and resets to the default [R5]
 ### Gotchas
 - Odd winner counts: the old count-based template fired a redraw that scenario releases cannot always reach — (6 winners, 5 runner-ups) is reachable by no scenario and (5,4) opens on a different-but-legal layout than before; sheets change for those counts by design (verified by sketch + consistency suite).
 - Order semantics: released slots' array order differs between per-half emission and the group loop; consumers are order-insensitive, and deriveActivePositions deliberately re-emits in group order to keep existing arrays byte-identical.

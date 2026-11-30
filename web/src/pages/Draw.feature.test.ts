@@ -37,22 +37,11 @@ function positionsIn(card: HTMLElement): number[] {
   );
 }
 
-function scenarioButtons(): HTMLButtonElement[] {
+function scenarioNoteLines(): string[] {
   return screen
-    .getAllByRole("button")
-    .filter((b) => /without runner-up/i.test(b.textContent ?? "")) as HTMLButtonElement[];
-}
-
-function pressedScenario(): string {
-  const pressed = scenarioButtons().filter((b) => b.getAttribute("aria-pressed") === "true");
-  if (pressed.length !== 1) throw new Error(`expected exactly one pressed scenario, got ${pressed.length}`);
-  return pressed[0].textContent!.trim();
-}
-
-async function selectScenario(labelPart: RegExp) {
-  const target = scenarioButtons().find((b) => labelPart.test(b.textContent ?? ""));
-  if (!target) throw new Error(`no scenario button matches ${labelPart}`);
-  await fireEvent.click(target);
+    .queryAllByText(/without runner-up/)
+    .filter((el) => el.textContent!.includes("replace"))
+    .map((el) => el.textContent!.trim());
 }
 
 // Cross-tab helper: a real Do Draw state (8 groups, one unticked, seated)
@@ -79,12 +68,8 @@ function doDrawActiveRunnerUps(untickedWinnerPosition: number): number[] {
 // Feature acceptance -------------------------------------------------------
 
 describe("Draw Positions scenario sheets (feature)", () => {
-  it("8 winners / 7 runner-ups: two scenarios, lower-half default with bye 2, matching Do Draw's dropdown", async () => {
+  it("8 winners / 7 runner-ups: default sheet (bye 2) with a swap note, matching Do Draw's dropdown", async () => {
     await calculateSheet("8", "7");
-
-    const buttons = scenarioButtons();
-    expect(buttons).toHaveLength(2);
-    expect(pressedScenario()).toMatch(/lower half/i);
 
     const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
     expect(byes).toEqual([2]);
@@ -92,42 +77,44 @@ describe("Draw Positions scenario sheets (feature)", () => {
     expect(rus).not.toContain(2);
     expect(rus).toHaveLength(7);
 
+    // The bracket preview marks the default scenario's bye
+    const byePositions = Array.from(document.body.querySelectorAll("span"))
+      .filter((s) => s.nextElementSibling?.textContent === "BYE")
+      .map((s) => Number(s.textContent));
+    expect(byePositions).toEqual([2]);
+
+    // Differences note: the upper-half variant swaps exactly one bye and one RU slot
+    expect(scenarioNoteLines()).toEqual([
+      "Winner without runner-up drawn to the upper half: bye 15 replaces 2",
+    ]);
+    expect(screen.queryByText(/different halves/)).toBeNull(); // odd missing count: no advice
+
     // Cross-tab: Do Draw with the runner-up-less group seated bottom (slot 16)
     // derives the same active runner-up numbers the default scenario shows.
     const doDrawRus = doDrawActiveRunnerUps(16);
     expect([...doDrawRus].sort((a, b) => a - b)).toEqual(rus);
   });
 
-  it("switching to the upper-half scenario moves the bye from 2 to 15 and re-renders the sheet", async () => {
-    await calculateSheet("8", "7");
-    await selectScenario(/upper half/i);
+  it("8 winners / 6 runner-ups (even missing): advice to split across halves plus swap lines", async () => {
+    await calculateSheet("8", "6");
 
-    expect(pressedScenario()).toMatch(/upper half/i);
-    const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
-    expect(byes).toEqual([15]);
-    const rus = positionsIn(sectionCard(document.body, "Runner-Ups' Positions"));
-    expect(rus).not.toContain(15);
-    expect(rus).toHaveLength(7);
-
-    // The bracket preview re-renders with the selected scenario's slots:
-    // SplitDraw strips the "pos: " prefix, so read pos spans paired with BYE labels
-    const byePositions = Array.from(document.body.querySelectorAll("span"))
-      .filter((s) => s.nextElementSibling?.textContent === "BYE")
-      .map((s) => Number(s.textContent));
-    expect(byePositions).toContain(15);
-    expect(byePositions).not.toContain(2);
-
-    const doDrawRus = doDrawActiveRunnerUps(1); // runner-up-less winner seated top
-    expect([...doDrawRus].sort((a, b) => a - b)).toEqual(rus);
+    expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([2, 15]);
+    expect(screen.getByText(/Draw the 2 winners without a runner-up to different halves/)).toBeInTheDocument();
+    expect(screen.getByText(/2 in the upper and 1 in the lower|1 in the upper and 1 in the lower/)).toBeInTheDocument();
+    expect(scenarioNoteLines()).toEqual([
+      "0 of 2 winners without runner-up in the upper half: bye 7 replaces 15",
+      "2 of 2 winners without runner-up in the upper half: bye 10 replaces 2",
+    ]);
   });
 
-  it("8 winners / 3 runner-ups (5 missing, the <=4 button boundary): four scenarios, most even default", async () => {
+  it("8 winners / 3 runner-ups (odd missing): swap lines only, no even-split advice", async () => {
     await calculateSheet("8", "3");
-    expect(scenarioButtons()).toHaveLength(4);
-    expect(screen.queryByRole("combobox")).toBeNull();
-    expect(pressedScenario()).toMatch(/2 of 5/);
-    const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
-    expect(byes).toEqual([2, 3, 7, 10, 15]);
+
+    expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([2, 3, 7, 10, 15]);
+    expect(screen.queryByText(/different halves/)).toBeNull();
+    const lines = scenarioNoteLines();
+    expect(lines).toHaveLength(3);
+    expect(lines[2]).toBe("4 of 5 winners without runner-up in the upper half: byes 11 and 14 replace 3 and 7");
   });
 
   it("unbounded or fractional counts on the scenario path show the input error, not a sheet", async () => {
@@ -137,49 +124,37 @@ describe("Draw Positions scenario sheets (feature)", () => {
       fireEvent.input(screen.getByLabelText("Total no. of runner-ups"), { target: { value: runnerups } });
       fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
       await screen.findByText(/whole numbers/i);
-      expect(scenarioButtons()).toHaveLength(0);
+      expect(scenarioNoteLines()).toHaveLength(0);
       cleanup();
     }
     await expectInputError("100000", "50000");
     await expectInputError("3.5", "1");
   });
 
-  it("8 winners / 6 runner-ups: three scenarios, most even split selected by default", async () => {
-    await calculateSheet("8", "6");
+  it("8 winners / 4 runner-ups (even missing): advice line and swap lines, sheet stays on the default", async () => {
+    await calculateSheet("8", "4");
 
-    const buttons = scenarioButtons();
-    expect(buttons).toHaveLength(3);
-    expect(pressedScenario()).toMatch(/1 of 2/);
-
-    const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
-    expect(byes).toEqual([2, 15]);
+    expect(screen.getByText(/Draw the 4 winners without a runner-up to different halves/)).toBeInTheDocument();
+    expect(screen.getByText(/2 in the upper and 2 in the lower half/)).toBeInTheDocument();
+    const lines = scenarioNoteLines();
+    expect(lines).toHaveLength(4);
+    expect(lines[1]).toBe("1 of 4 winners without runner-up in the upper half: bye 3 replaces 10");
+    expect(lines[3]).toBe("4 of 4 winners without runner-up in the upper half: byes 11 and 14 replace 2 and 7");
+    // the sheet itself keeps the default (h=2) lists
+    expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([2, 7, 10, 15]);
   });
 
-  it("runner-ups equal to winners, or zero: legacy sheet with no selector", async () => {
+  it("runner-ups equal to winners, or zero: legacy sheet with no note", async () => {
     await calculateSheet("8", "8");
-    expect(scenarioButtons()).toHaveLength(0);
+    expect(scenarioNoteLines()).toHaveLength(0);
+    expect(screen.queryByText(/replaces/)).toBeNull();
     expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([]);
     expect(positionsIn(sectionCard(document.body, "Runner-Ups' Positions"))).toEqual([2, 3, 6, 7, 10, 11, 14, 15]);
     cleanup();
 
     await calculateSheet("8", "0");
-    expect(scenarioButtons()).toHaveLength(0);
     expect(screen.queryByText("Runner-Ups' Positions")).toBeNull();
     expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([]);
-  });
-
-  it("8 winners / 4 runner-ups: five scenarios collapse into the compact dropdown, default preselected", async () => {
-    await calculateSheet("8", "4");
-    expect(scenarioButtons()).toHaveLength(0); // more than four → dropdown, not buttons
-
-    const select = screen.getByRole("combobox") as HTMLSelectElement;
-    expect(select.options).toHaveLength(5);
-    expect(Number(select.value)).toBe(2); // default: most even split (h=2)
-
-    select.value = "4";
-    await fireEvent.change(select);
-    const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
-    expect(byes).toEqual([10, 11, 14, 15]);
   });
 
   it("every scenario's lists partition the round together with the winners", async () => {

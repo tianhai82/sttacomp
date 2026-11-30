@@ -2,10 +2,12 @@
 
 Base: 6f91451f4ce9e9c1d075f5df3ecc6aea054e51e0
 
-Head: 4832601dff5ba2318187459274d75e2d0b2fbc64
+Head: c521ac48f7b41e128738e4b6353d352ca8041a87
 
 ## Commits
 
+c521ac4 docs: record input-guard deviation and refresh digest for parallel review
+00a0b10 review: apply parallel-review findings (single half-boundary, DrawResult base, input guard, test gaps)
 4832601 review: drop dead void-round statement; cover the >4-scenario dropdown
 966dbdc test: feature-acceptance E2E for Draw Positions scenario sheets
 235e9b1 test: cross-tab consistency between Draw Positions scenarios and Do Draw cascade
@@ -17,14 +19,16 @@ e4512f7 feat: shared opposite-half runner-up release primitive
 
 ## Changed files
 
- web/src/lib/consistency.feature.test.ts |  99 ++++++++++++++++++
- web/src/lib/drawScenarios.test.ts       | 147 +++++++++++++++++++++++++++
- web/src/lib/drawScenarios.ts            | 126 +++++++++++++++++++++++
- web/src/lib/positions.test.ts           |  33 ++++++
- web/src/lib/positions.ts                |  53 ++++++----
- web/src/pages/Draw.feature.test.ts      | 171 ++++++++++++++++++++++++++++++++
- web/src/pages/Draw.svelte               | 106 ++++++++++++++++----
- 7 files changed, 693 insertions(+), 42 deletions(-)
+ .../2026-11-30-bye-variants/bye-variants-design.md |   2 +-
+ .../bye-variants-progress.md                       |  67 ++++---
+ web/src/lib/consistency.feature.test.ts            | 155 ++++++++++++++++
+ web/src/lib/drawScenarios.test.ts                  | 153 ++++++++++++++++
+ web/src/lib/drawScenarios.ts                       | 131 ++++++++++++++
+ web/src/lib/positions.test.ts                      |  33 ++++
+ web/src/lib/positions.ts                           |  60 ++++---
+ web/src/pages/Draw.feature.test.ts                 | 199 +++++++++++++++++++++
+ web/src/pages/Draw.svelte                          | 112 +++++++++---
+ 9 files changed, 845 insertions(+), 67 deletions(-)
 
 ## Acceptance criteria (verbatim from the design doc)
 
@@ -160,12 +164,120 @@ Counts entered → `calculateDraws({ winners, runnerups: winners })` (same call 
 - Date-boundary tests: don't compute `Date.now() - X` in the fixture and compare against a fresh cutoff inside the unit under test — the real clock ticks between the two and flips the boundary. Freeze time or derive both sides from one timestamp.
 ## Diff
 
+diff --git a/docs/plans/2026-11-30-bye-variants/bye-variants-design.md b/docs/plans/2026-11-30-bye-variants/bye-variants-design.md
+index 74d586f..3f0c4b2 100644
+--- a/docs/plans/2026-11-30-bye-variants/bye-variants-design.md
++++ b/docs/plans/2026-11-30-bye-variants/bye-variants-design.md
+@@ -125,4 +125,4 @@ Counts entered → `calculateDraws({ winners, runnerups: winners })` (same call
+ - Given counts where runner-ups equal winners or are zero, When the calculation runs, Then the sheet is byte-for-byte the layout produced before this change.
+ - Given the full existing suite plus the new unit, consistency, and component tests, When everything runs, Then all pass, including the untouched DrawPrep suite proving the R2 refactor changed no behavior.
+ 
+-### Feature review: auto
++### Feature review: parallel
+diff --git a/docs/plans/2026-11-30-bye-variants/bye-variants-progress.md b/docs/plans/2026-11-30-bye-variants/bye-variants-progress.md
+index 7990ac8..a8cb462 100644
+--- a/docs/plans/2026-11-30-bye-variants/bye-variants-progress.md
++++ b/docs/plans/2026-11-30-bye-variants/bye-variants-progress.md
+@@ -8,46 +8,73 @@ Setup: n/a
+ 
+ Started: 2026-11-30T12:08:39Z
+ 
+-Last updated: 2026-11-30T12:08:39Z
++Last updated: 2026-11-30T12:20:21.055Z
+ 
+-Feature phase: e2e-written
++Feature phase: ship-paused
+ 
+ ## Requirements
+ | # | Done | Requirement | Per-req ceremony | Commit |
+ |---|------|-------------|-----------------|--------|
+-| 1 | ⬜ | Shared release primitive | — | — |
+-| 2 | ⬜ | Do Draw delegates to the shared primitive | — | — |
+-| 3 | ⬜ | Scenario builder | — | — |
+-| 4 | ⬜ | Default scenario and labels | — | — |
+-| 5 | ⬜ | Draw Positions renders scenarios | — | — |
+-| 6 | ⬜ | Cross-tab consistency tests | — | — |
++| 1 | ✅ | Shared release primitive | — | e4512f7 |
++| 2 | ✅ | Do Draw delegates to the shared primitive | — | 3d855d3 |
++| 3 | ✅ | Scenario builder | — | 054afe3 |
++| 4 | ✅ | Default scenario and labels | — | 10dfc2c |
++| 5 | ✅ | Draw Positions renders scenarios | — | eeddf4a |
++| 6 | ✅ | Cross-tab consistency tests | — | 235e9b1 |
+ 
+ ## Execution summary
+ | R# | Requirement | How it was built | Deviated? | Evidence |
+ |----|-------------|------------------|-----------|----------|
+-| 1 | Shared release primitive | | | |
+-| 2 | Do Draw delegates to the shared primitive | | | |
+-| 3 | Scenario builder | | | |
+-| 4 | Default scenario and labels | | | |
+-| 5 | Draw Positions renders scenarios | | | |
+-| 6 | Cross-tab consistency tests | | | |
++| 1 | Shared release primitive | New web/src/lib/drawScenarios.ts hosts releaseOppositeHalfSlots: per-half sublists in base-array order, last candidates released first, clamped to capacity, remainder in base order. | — | drawScenarios.test.ts 5/5 green incl. the W=8 4-top release {6,3,7,2} sequence [2,7,3,6]; full suite green apart from the red feature E2E |
++| 2 | Do Draw delegates to the shared primitive | deriveActivePositions now counts placed unticked winners per half, calls releaseOppositeHalfSlots, and re-emits released slots in group order so arrays stay byte-identical. Contract test (interleaved halves + unplaced winner) written first; it was green pre-refactor since the behavior is preserved — no red exists for a pure refactor. A released-as-array misuse caught by the suite was fixed within the slice. | — | positions.test.ts 32/32 incl. the new delegation contract; full suite 156 green (feature E2E still red by design) |
++| 3 | Scenario builder | buildDrawScenarios loops h over its feasible range (bounded by winner halves) and delegates each scenario to the release primitive; scenarios carry upperCount, round, winners, remaining runnerups, byes. One test expectation hand-slip (forgot slot 2 stays when 15 releases) fixed in the test, not the code. | — | drawScenarios.test.ts 10/10 incl. the partition criterion across (8,7)(8,2)(5,4)(16,12); suite 162 green, only feature E2E red |
++| 4 | Default scenario and labels | defaultScenarioIndex picks the scenario closest to h=floor(missing/2); scenarioLabel emits the confirmed wording (single missing: lower/upper half; several: N of k in the upper half). Default-equals-today criterion verified for missing 1..4 with 8 winners as sets. | — | drawScenarios.test.ts 14/14 incl. default-vs-template equality; suite 166 green, feature E2E 3 red |
++| 5 | Draw Positions renders scenarios | Draw.svelte computes the balanced base with the same calculateDraws call Do Draw uses, builds scenarios for 0<runnerups<winners, renders a segmented selector (dropdown beyond four) with aria-pressed, and drives the three sections + bracket preview from the selected scenario; R=winners and R=0 keep the legacy path. This requirement's red was the feature E2E itself. | — | Draw.feature.test.ts 5/5 green (selector, switch, 8/6 default, legacy, partition); full suite 169/169; svelte-check clean |
++| 6 | Cross-tab consistency tests | consistency.feature.test.ts drives both tabs' real entry points: for six sampled pairs and every feasible h, a fully-seated DrawPrep state is run through deriveActivePositions and its active runner-up/bye sets must equal that h's scenario; the scenario set as a whole must equal the set of Do Draw end-states (no gaps either way), plus a default-scenario legality check. | — | consistency.feature.test.ts 13/13; full suite 182/182 green |
+ 
+ ## Deviation records
+ 
+ <!-- One short paragraph per design-decision reversal -->
+ 
++**Review-driven input guard (hazard P2, parallel review)**: the design's error
++handling said out-of-range counts are rejected upstream by `calculateDraws`;
++the hazard reviewer showed scenario materialization multiplies memory with
++bracket size (a fat-fingered 100000/50000 would allocate ~119 GB where the old
++code merely janked), so the scenario path in Draw.svelte now rejects
++non-integer counts and winners > 128 through the existing error banner. Legacy
++paths (R = winners, R = 0) keep their pre-existing tolerance byte-for-byte, as
++R5's AC requires. Rejected alternative: lazy per-selection scenario
++computation — a larger refactor of the reviewed API for an input the domain
++never produces (no event has > 128 groups; DrawPrep enforces the same bound).
++
+ ## Code digest
+ 
+ <!-- Written once, after the feature review passes; never back-filled per requirement. -->
+ 
+ ### Summary
++The 'Draw Positions' tab no longer prints a single fixed bye layout when runner-ups are fewer than winners: it computes every feasible half-distribution of the runner-up-less winners as a scenario and lets the referee switch once the winner draw is known. Both tabs now derive releases through one shared primitive, so sheet numbers are legal Do Draw dropdown numbers by construction, pinned by a permanent consistency suite.
++
+ ### Flow
+-- **Spine** — `<entry point> -> [R1] <step> -> [R2] <step> -> <outcome>`
++- **Spine** — `Draw.svelte calculate() -> [R5] calculateDraws({winners, runnerups: winners}) -> [R3] buildDrawScenarios -> [R4] defaultScenarioIndex -> renderSheet -> Winners/Runner-Ups/Byes sections + SplitDraw preview`
+ - **Branches**
+-  - `<condition> -> <outcome>` [R2]
+-  - `<changed behavior> — was: <previous behavior>`
+-- **Side effects** — reads: `<what>` · writes: `<what>`
++  - `runnerups === winners or runnerups === 0` -> legacy template path, no selector — was: always the single count-based template [R5]
++  - `scenario path with fractional or >128 counts` -> error banner, no sheet — was: no input validation on this page [R5]
++  - `scenarios > 4` -> compact dropdown; otherwise segmented buttons with aria-pressed [R5]
++  - `group.hasRunnerUp === false && winner placed` -> releases one opposite-half slot per half-count via the shared primitive, re-emitted in group order — was: per-group candidate scan inside deriveActivePositions [R2]
++  - `release counts exceed a half's capacity` -> clamped, never null/duplicate slots [R1]
++  - `stale selector index after recalculating` -> calculate() rebuilds scenarios and resets to the default [R5]
+ ### Gotchas
+-- <one real risk per bullet>
++- Odd winner counts: the old count-based template fired a redraw that scenario releases cannot always reach — (6 winners, 5 runner-ups) is reachable by no scenario and (5,4) opens on a different-but-legal layout than before; sheets change for those counts by design (verified by sketch + consistency suite).
++- Order semantics: released slots' array order differs between per-half emission and the group loop; consumers are order-insensitive, and deriveActivePositions deliberately re-emits in group order to keep existing arrays byte-identical.
++### Key files
++- `web/src/lib/drawScenarios.ts` — shared release primitive, scenario builder, default index, labels
++- `web/src/lib/positions.ts` — deriveActivePositions delegating to the primitive (behavior-identical)
++- `web/src/pages/Draw.svelte` — scenario selector and per-scenario sheet rendering
++- `web/src/lib/consistency.feature.test.ts` — cross-tab consistency gate (both entry points, exhaustive for (16,12))
++- `web/src/pages/Draw.feature.test.ts` — feature-acceptance E2E
+ ### Key files
+-- `<file>` — <what shifted inside it>
++- `web/src/lib/drawScenarios.ts` — shared release primitive, scenario builder, default index, labels
++- `web/src/lib/positions.ts` — deriveActivePositions delegating to the primitive (behavior-identical)
++- `web/src/pages/Draw.svelte` — scenario selector and per-scenario sheet rendering
++- `web/src/lib/consistency.feature.test.ts` — cross-tab consistency gate (both entry points)
++- `web/src/pages/Draw.feature.test.ts` — feature-acceptance E2E
 diff --git a/web/src/lib/consistency.feature.test.ts b/web/src/lib/consistency.feature.test.ts
 new file mode 100644
-index 0000000..94292f1
+index 0000000..ce59dd0
 --- /dev/null
 +++ b/web/src/lib/consistency.feature.test.ts
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,155 @@
 +// web/src/lib/consistency.feature.test.ts
 +// Cross-tab consistency: the 'Draw Positions' scenario sheets and the 'Do Draw'
 +// cascade (deriveActivePositions) must agree for every fully-seated draw —
@@ -177,27 +289,26 @@ index 0000000..94292f1
 +import type { DrawPrepState } from "./types";
 +
 +const PAIRS = [
++  [3, 2],
 +  [8, 7],
 +  [8, 6],
 +  [8, 2],
 +  [5, 4],
 +  [5, 3],
 +  [16, 12],
++  [20, 19],
 +] as const;
 +
 +async function balancedBase(winners: number) {
-+  const data = await calculateDraws({ winners, runnerups: winners });
-+  return { winners: data.winners, runnerups: data.runnerups, byes: data.byes, round: data.rounds };
++  return calculateDraws({ winners, runnerups: winners });
 +}
 +
 +// A fully-seated Do Draw state: k runner-up-less groups seated so that h of
-+// them occupy upper-half winner slots (any seats within a half give the same
-+// end state — releases commute per half). Ticked groups fill the rest.
-+function seatedState(base: Awaited<ReturnType<typeof balancedBase>>, missing: number, h: number): DrawPrepState {
-+  const half = base.round / 2;
-+  const topSlots = base.winners.filter((p) => p <= half);
-+  const bottomSlots = base.winners.filter((p) => p > half);
-+  const unticked = new Set([...topSlots.slice(0, h), ...bottomSlots.slice(0, missing - h)]);
++// them occupy upper-half winner slots, choosing WHICH seats via the given
++// subsets (releases commute per half, so any h-matching seats give the same
++// end state — but the exhaustive test below enumerates them all anyway).
++function seatedState(base: Awaited<ReturnType<typeof balancedBase>>, untickedSeats: number[]): DrawPrepState {
++  const unticked = new Set(untickedSeats);
 +  const groups = base.winners.map((pos) => ({
 +    winner: { na: "", name: "", position: pos },
 +    hasRunnerUp: !unticked.has(pos),
@@ -209,11 +320,29 @@ index 0000000..94292f1
 +    numGroups: groups.length,
 +    groups,
 +    eventName: "",
-+    round: base.round,
++    round: base.rounds,
 +    baseWinnerPositions: base.winners,
 +    baseRunnerUpPositions: base.runnerups,
 +    baseByePositions: base.byes,
 +  };
++}
++
++function combinations(arr: number[], k: number): number[][] {
++  const out: number[][] = [];
++  const combo: number[] = [];
++  const walk = (start: number) => {
++    if (combo.length === k) {
++      out.push([...combo]);
++      return;
++    }
++    for (let i = start; i < arr.length; i++) {
++      combo.push(arr[i]);
++      walk(i + 1);
++      combo.pop();
++    }
++  };
++  walk(0);
++  return out;
 +}
 +
 +const asSet = (xs: number[]) => new Set(xs);
@@ -224,8 +353,15 @@ index 0000000..94292f1
 +      const base = await balancedBase(winners);
 +      const missing = winners - runnerups;
 +      const scenarios = buildDrawScenarios(base, missing);
++      const half = base.rounds / 2;
++      const topSlots = base.winners.filter((p) => p <= half);
++      const bottomSlots = base.winners.filter((p) => p > half);
 +      for (const scenario of scenarios) {
-+        const active = deriveActivePositions(seatedState(base, missing, scenario.upperCount));
++        const seats = [
++          ...topSlots.slice(0, scenario.upperCount),
++          ...bottomSlots.slice(0, missing - scenario.upperCount),
++        ];
++        const active = deriveActivePositions(seatedState(base, seats));
 +        expect(asSet(active.runnerups)).toEqual(asSet(scenario.runnerups));
 +        expect(asSet(active.byes)).toEqual(asSet(scenario.byes));
 +      }
@@ -235,14 +371,18 @@ index 0000000..94292f1
 +      const base = await balancedBase(winners);
 +      const missing = winners - runnerups;
 +      const scenarios = buildDrawScenarios(base, missing);
-+      const half = base.round / 2;
++      const half = base.rounds / 2;
 +      const topSlots = base.winners.filter((p) => p <= half).length;
 +      const bottomSlots = base.winners.length - topSlots;
 +      const hLo = Math.max(0, missing - bottomSlots);
 +      const hHi = Math.min(missing, topSlots);
 +      const doDrawStates = new Set<string>();
 +      for (let h = hLo; h <= hHi; h++) {
-+        const active = deriveActivePositions(seatedState(base, missing, h));
++        const seats = [
++          ...base.winners.filter((p) => p <= half).slice(0, h),
++          ...base.winners.filter((p) => p > half).slice(0, missing - h),
++        ];
++        const active = deriveActivePositions(seatedState(base, seats));
 +        doDrawStates.add(`${[...active.runnerups].sort((a, b) => a - b).join(",")}|${[...active.byes].sort((a, b) => a - b).join(",")}`);
 +      }
 +      const scenarioStates = new Set(
@@ -254,23 +394,51 @@ index 0000000..94292f1
 +    });
 +  }
 +
++  it("(16,12): every one of the 1820 fully-seated seatings matches its scenario exactly", async () => {
++    const base = await balancedBase(16);
++    const missing = 4;
++    const scenarios = buildDrawScenarios(base, missing);
++    const byH = new Map(scenarios.map((s) => [s.upperCount, s]));
++    const half = base.rounds / 2;
++    const topSlots = base.winners.filter((p) => p <= half);
++    const bottomSlots = base.winners.filter((p) => p > half);
++    let checked = 0;
++    for (let h = 0; h <= missing; h++) {
++      const scenario = byH.get(h)!;
++      for (const topSeats of combinations(topSlots, h)) {
++        for (const bottomSeats of combinations(bottomSlots, missing - h)) {
++          const active = deriveActivePositions(seatedState(base, [...topSeats, ...bottomSeats]));
++          expect(asSet(active.runnerups)).toEqual(asSet(scenario.runnerups));
++          expect(asSet(active.byes)).toEqual(asSet(scenario.byes));
++          checked += 1;
++        }
++      }
++    }
++    expect(checked).toBe(1820); // C(16,4) — every fully-seated seating
++  });
++
 +  it("the default scenario is a legal Do Draw state for every sampled pair", async () => {
 +    for (const [winners, runnerups] of PAIRS) {
 +      const base = await balancedBase(winners);
 +      const missing = winners - runnerups;
 +      const scenarios = buildDrawScenarios(base, missing);
 +      const chosen = scenarios[defaultScenarioIndex(scenarios, missing)];
-+      const active = deriveActivePositions(seatedState(base, missing, chosen.upperCount));
++      const half = base.rounds / 2;
++      const seats = [
++        ...base.winners.filter((p) => p <= half).slice(0, chosen.upperCount),
++        ...base.winners.filter((p) => p > half).slice(0, missing - chosen.upperCount),
++      ];
++      const active = deriveActivePositions(seatedState(base, seats));
 +      expect(asSet(active.byes)).toEqual(asSet(chosen.byes));
 +    }
 +  });
 +});
 diff --git a/web/src/lib/drawScenarios.test.ts b/web/src/lib/drawScenarios.test.ts
 new file mode 100644
-index 0000000..cb8b563
+index 0000000..5d01f71
 --- /dev/null
 +++ b/web/src/lib/drawScenarios.test.ts
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,153 @@
 +import { describe, it, expect } from "vitest";
 +import {
 +  releaseOppositeHalfSlots,
@@ -309,6 +477,13 @@ index 0000000..cb8b563
 +    expect(result.runnerups).toHaveLength(4);
 +  });
 +
++  it("clamps the bottom half symmetrically on over-capacity", () => {
++    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 0, 99);
++    expect(new Set(result.released)).toEqual(new Set([11, 14, 10, 15]));
++    expect(result.released).toHaveLength(4);
++    expect(result.runnerups).toHaveLength(4);
++  });
++
 +  it("leaves a half untouched at zero releases", () => {
 +    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 0, 0);
 +    expect(result.released).toEqual([]);
@@ -326,8 +501,7 @@ index 0000000..cb8b563
 +// Scenario builder ----------------------------------------------------------
 +
 +async function balancedBase(winners: number) {
-+  const data = await calculateDraws({ winners, runnerups: winners });
-+  return { winners: data.winners, runnerups: data.runnerups, byes: data.byes, round: data.rounds };
++  return calculateDraws({ winners, runnerups: winners });
 +}
 +
 +describe("buildDrawScenarios", () => {
@@ -356,7 +530,7 @@ index 0000000..cb8b563
 +
 +  it("5 winners (bracket larger than twice the winners): missing 1 and 2 stay on the balanced round", async () => {
 +    const base = await balancedBase(5);
-+    expect(base.round).toBe(16);
++    expect(base.rounds).toBe(16);
 +    expect(buildDrawScenarios(base, 1).map((s) => s.upperCount)).toEqual([0, 1]);
 +    expect(buildDrawScenarios(base, 2).map((s) => s.upperCount)).toEqual([0, 1, 2]);
 +  });
@@ -365,10 +539,10 @@ index 0000000..cb8b563
 +    for (const [w, r] of [[8, 7], [8, 2], [5, 4], [16, 12]] as const) {
 +      const base = await balancedBase(w);
 +      for (const s of buildDrawScenarios(base, w - r)) {
-+        expect(s.round).toBe(base.round);
++        expect(s.round).toBe(base.rounds);
 +        const all = [...s.winners, ...s.runnerups, ...s.byes];
-+        expect(new Set(all).size).toBe(base.round);
-+        expect(s.byes).toHaveLength(base.round - w - r);
++        expect(new Set(all).size).toBe(base.rounds);
++        expect(s.byes).toHaveLength(base.rounds - w - r);
 +      }
 +    }
 +  });
@@ -403,7 +577,7 @@ index 0000000..cb8b563
 +describe("scenarioLabel", () => {
 +  it("names the half for a single missing runner-up", () => {
 +    const scenarios = buildDrawScenarios(
-+      { winners: [1, 16, 9, 8, 12, 5, 13, 4], runnerups: [11, 6, 14, 3, 10, 7, 15, 2], byes: [], round: 16 },
++      { rounds: 16, winners: [1, 16, 9, 8, 12, 5, 13, 4], runnerups: [11, 6, 14, 3, 10, 7, 15, 2], byes: [] },
 +      1
 +    );
 +    expect(scenarioLabel(scenarios[0], 1)).toBe("Winner without runner-up drawn to the lower half");
@@ -412,7 +586,7 @@ index 0000000..cb8b563
 +
 +  it("counts the upper-half winners for several missing runner-ups", () => {
 +    const scenarios = buildDrawScenarios(
-+      { winners: [1, 16, 9, 8, 12, 5, 13, 4], runnerups: [11, 6, 14, 3, 10, 7, 15, 2], byes: [], round: 16 },
++      { rounds: 16, winners: [1, 16, 9, 8, 12, 5, 13, 4], runnerups: [11, 6, 14, 3, 10, 7, 15, 2], byes: [] },
 +      4
 +    );
 +    expect(scenarioLabel(scenarios[2], 4)).toBe("2 of 4 winners without runner-up in the upper half");
@@ -420,16 +594,22 @@ index 0000000..cb8b563
 +});
 diff --git a/web/src/lib/drawScenarios.ts b/web/src/lib/drawScenarios.ts
 new file mode 100644
-index 0000000..fcb84c6
+index 0000000..0d68c9e
 --- /dev/null
 +++ b/web/src/lib/drawScenarios.ts
-@@ -0,0 +1,126 @@
+@@ -0,0 +1,131 @@
 +// web/src/lib/drawScenarios.ts
 +// Shared release rule for the knockout draw's runner-up slots: a group without
 +// a runner-up releases one opposite-half slot as a bye, taking the last
 +// remaining candidate of that half's sublist (base-array order) first.
 +// Both the 'Do Draw' tab (via positions.ts) and the 'Draw Positions' tab
 +// (scenarios) compute through this primitive so their numbers cannot drift.
++import type { DrawResult } from "./calculateDraw";
++
++/** Top half of a round: positions 1..round/2. Single definition of the boundary. */
++export function isTopHalf(pos: number, round: number): boolean {
++  return pos <= round / 2;
++}
 +
 +export interface ReleaseResult {
 +  /** Remaining active runner-up slots, in base-array order. */
@@ -465,8 +645,8 @@ index 0000000..fcb84c6
 +  topReleases: number,
 +  bottomReleases: number
 +): ReleaseResult {
-+  const top = baseRunnerups.filter((p) => p <= round / 2);
-+  const bottom = baseRunnerups.filter((p) => p > round / 2);
++  const top = baseRunnerups.filter((p) => isTopHalf(p, round));
++  const bottom = baseRunnerups.filter((p) => !isTopHalf(p, round));
 +  const topResult = releaseFromHalf(top, topReleases);
 +  const bottomResult = releaseFromHalf(bottom, bottomReleases);
 +  const kept = new Set([...topResult.kept, ...bottomResult.kept]);
@@ -479,13 +659,6 @@ index 0000000..fcb84c6
 +}
 +
 +// Scenario sheets ------------------------------------------------------------
-+
-+export interface ScenarioBase {
-+  winners: number[];
-+  runnerups: number[];
-+  byes: number[];
-+  round: number;
-+}
 +
 +export interface DrawScenario {
 +  /** Runner-up-less winners drawn to the upper half in this scenario (h). */
@@ -504,19 +677,25 @@ index 0000000..fcb84c6
 + * h of them in the upper half means h releases from the bottom runner-up
 + * sublist and missing−h from the top sublist. The feasible range is bounded by
 + * the winner slots each half holds, so every scenario is a legal draw.
++ *
++ * Capacity invariant: each half of a balanced base holds at least as many
++ * runner-up slots as the opposite half holds winner slots (draw.ts's bye
++ * prefixes alternate halves, and its redraw fallback keeps the split even), so
++ * no feasible scenario ever clamps — the partition tests pin the bye-count
++ * formula that would fail first if a future base broke this.
 + */
-+export function buildDrawScenarios(base: ScenarioBase, missing: number): DrawScenario[] {
-+  const half = base.round / 2;
-+  const topWinners = base.winners.filter((p) => p <= half).length;
++export function buildDrawScenarios(base: DrawResult, missing: number): DrawScenario[] {
++  const half = base.rounds / 2;
++  const topWinners = base.winners.filter((p) => isTopHalf(p, base.rounds)).length;
 +  const bottomWinners = base.winners.length - topWinners;
 +  const hLo = Math.max(0, missing - bottomWinners);
 +  const hHi = Math.min(missing, topWinners);
 +  const scenarios: DrawScenario[] = [];
 +  for (let h = hLo; h <= hHi; h++) {
-+    const result = releaseOppositeHalfSlots(base.runnerups, base.round, missing - h, h);
++    const result = releaseOppositeHalfSlots(base.runnerups, base.rounds, missing - h, h);
 +    scenarios.push({
 +      upperCount: h,
-+      round: base.round,
++      round: base.rounds,
 +      winners: [...base.winners],
 +      runnerups: result.runnerups,
 +      byes: [...base.byes, ...result.released],
@@ -602,17 +781,17 @@ index 25ce16c..10f725b 100644
    it("returns base positions when no groups are missing runner-ups", () => {
      const groups = [
 diff --git a/web/src/lib/positions.ts b/web/src/lib/positions.ts
-index bca28a5..bad287a 100644
+index bca28a5..497e41b 100644
 --- a/web/src/lib/positions.ts
 +++ b/web/src/lib/positions.ts
 @@ -1,5 +1,6 @@
  // web/src/lib/positions.ts
  import type { Group, DrawPrepState } from "./types";
-+import { releaseOppositeHalfSlots } from "./drawScenarios";
++import { releaseOppositeHalfSlots, isTopHalf } from "./drawScenarios";
  
  export interface ActivePositions {
    winners: number[];
-@@ -11,35 +12,45 @@ export interface ActivePositions {
+@@ -11,35 +12,47 @@ export interface ActivePositions {
   * Derives active (effective) positions from a DrawPrepState.
   *
   * For each group where hasRunnerUp === false AND winner.position !== null,
@@ -642,10 +821,13 @@ index bca28a5..bad287a 100644
 -
 -    if (candidates.length === 0) continue;
 +  const placedUnticked = state.groups.filter(
-+    (group) => !group.hasRunnerUp && group.winner.position !== null
++    (group): group is Group & { winner: { position: number } } =>
++      !group.hasRunnerUp && group.winner.position !== null
 +  );
 +  // A winner in the bottom half releases from the top sublist, and vice versa
-+  const topReleases = placedUnticked.filter((g) => g.winner.position! > state.round / 2).length;
++  const topReleases = placedUnticked.filter(
++    (group) => !isTopHalf(group.winner.position, state.round)
++  ).length;
 +  const bottomReleases = placedUnticked.length - topReleases;
 +  const { releasedTop, releasedBottom, released: releasedList } = releaseOppositeHalfSlots(
 +    state.baseRunnerUpPositions,
@@ -662,9 +844,8 @@ index bca28a5..bad287a 100644
 +  const byes = [...state.baseByePositions];
 +  let topIndex = 0;
 +  let bottomIndex = 0;
-+  for (const group of placedUnticked) {
-+    const winnerPos = group.winner.position!;
-+    if (winnerPos > state.round / 2) {
++  for (const { winner } of placedUnticked) {
++    if (!isTopHalf(winner.position, state.round)) {
 +      // Releases from the top half: take the next slot in its release sequence
 +      if (topIndex < releasedTop.length) byes.push(releasedTop[topIndex++]);
 +    } else {
@@ -679,12 +860,24 @@ index bca28a5..bad287a 100644
      byes,
    };
  }
+@@ -78,10 +91,7 @@ export function isInOppositeHalf(
+   winnerPos: number,
+   round: number
+ ): boolean {
+-  const half = round / 2;
+-  const posInTop = pos <= half;
+-  const winnerInTop = winnerPos <= half;
+-  return posInTop !== winnerInTop;
++  return isTopHalf(pos, round) !== isTopHalf(winnerPos, round);
+ }
+ 
+ /**
 diff --git a/web/src/pages/Draw.feature.test.ts b/web/src/pages/Draw.feature.test.ts
 new file mode 100644
-index 0000000..ecf1fba
+index 0000000..4cb56ea
 --- /dev/null
 +++ b/web/src/pages/Draw.feature.test.ts
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,199 @@
 +import "@testing-library/jest-dom/vitest";
 +import { describe, it, expect, afterEach } from "vitest";
 +import { render, fireEvent, cleanup, screen } from "@testing-library/svelte";
@@ -759,7 +952,7 @@ index 0000000..ecf1fba
 +    hasRunnerUp: i !== 0,
 +    runnerUp: i === 0 ? null : { na: "", name: `R${i + 1}`, position: null },
 +  }));
-+  const state = { ...base, groups } as DrawPrepState;
++  const state: DrawPrepState = { ...base, groups };
 +  return deriveActivePositions(state).runnerups;
 +}
 +
@@ -796,8 +989,39 @@ index 0000000..ecf1fba
 +    expect(rus).not.toContain(15);
 +    expect(rus).toHaveLength(7);
 +
++    // The bracket preview re-renders with the selected scenario's slots:
++    // SplitDraw strips the "pos: " prefix, so read pos spans paired with BYE labels
++    const byePositions = Array.from(document.body.querySelectorAll("span"))
++      .filter((s) => s.nextElementSibling?.textContent === "BYE")
++      .map((s) => Number(s.textContent));
++    expect(byePositions).toContain(15);
++    expect(byePositions).not.toContain(2);
++
 +    const doDrawRus = doDrawActiveRunnerUps(1); // runner-up-less winner seated top
 +    expect([...doDrawRus].sort((a, b) => a - b)).toEqual(rus);
++  });
++
++  it("8 winners / 3 runner-ups (5 missing, the <=4 button boundary): four scenarios, most even default", async () => {
++    await calculateSheet("8", "3");
++    expect(scenarioButtons()).toHaveLength(4);
++    expect(screen.queryByRole("combobox")).toBeNull();
++    expect(pressedScenario()).toMatch(/2 of 5/);
++    const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
++    expect(byes).toEqual([2, 3, 7, 10, 15]);
++  });
++
++  it("unbounded or fractional counts on the scenario path show the input error, not a sheet", async () => {
++    async function expectInputError(winners: string, runnerups: string) {
++      render(Draw, {});
++      fireEvent.input(screen.getByLabelText("Total no. of winners"), { target: { value: winners } });
++      fireEvent.input(screen.getByLabelText("Total no. of runner-ups"), { target: { value: runnerups } });
++      fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
++      await screen.findByText(/whole numbers/i);
++      expect(scenarioButtons()).toHaveLength(0);
++      cleanup();
++    }
++    await expectInputError("100000", "50000");
++    await expectInputError("3.5", "1");
 +  });
 +
 +  it("8 winners / 6 runner-ups: three scenarios, most even split selected by default", async () => {
@@ -842,10 +1066,7 @@ index 0000000..ecf1fba
 +    for (const [w, r] of [[8, 7], [8, 6], [8, 2], [5, 4], [5, 3], [16, 12]] as const) {
 +      const base = await calculateDraws({ winners: w, runnerups: w });
 +      const { buildDrawScenarios } = await import("../lib/drawScenarios");
-+      const scenarios = buildDrawScenarios(
-+        { winners: base.winners, runnerups: base.runnerups, byes: base.byes, round: base.rounds },
-+        w - r
-+      );
++      const scenarios = buildDrawScenarios(base, w - r);
 +      expect(scenarios.length).toBeGreaterThan(0);
 +      const round = base.rounds;
 +      for (const s of scenarios) {
@@ -857,7 +1078,7 @@ index 0000000..ecf1fba
 +  });
 +});
 diff --git a/web/src/pages/Draw.svelte b/web/src/pages/Draw.svelte
-index a658f80..bc422d4 100644
+index a658f80..4077d8d 100644
 --- a/web/src/pages/Draw.svelte
 +++ b/web/src/pages/Draw.svelte
 @@ -2,6 +2,7 @@
@@ -868,7 +1089,7 @@ index a658f80..bc422d4 100644
  
    let winners = $state(20);
    let runnerups = $state(20);
-@@ -18,6 +19,12 @@
+@@ -18,6 +19,13 @@
    let runnerUpsPositions = $state([]);
    let byesPositions = $state([]);
  
@@ -877,16 +1098,16 @@ index a658f80..bc422d4 100644
 +  let scenarios = $state([]);
 +  let selectedScenario = $state(0);
 +  let missingCount = $state(0);
++  let winnerSlots = $state([]);
 +
    let winnersGrpsOf4 = $derived(groupInto4s(winnersPositionDisplay));
    let runnerUpsGrpsOf4 = $derived(groupInto4s(runnerUpsPositions));
    let byesGrpsOf4 = $derived(groupInto4s(byesPositions));
-@@ -36,6 +43,32 @@
+@@ -36,6 +44,31 @@
      if (n <= 2) return String(n);
      return "=" + (Math.pow(2, Math.floor(Math.log2(n - 1))) + 1);
    }
 +
-+  let seedOrder = [];
 +  function buildPlayers(winnersList, runnerupsList, byesList) {
 +    const list = [];
 +    for (let i = 0; i < round; i++) {
@@ -904,7 +1125,7 @@ index a658f80..bc422d4 100644
 +    return list;
 +  }
 +
-+  function applyScenarioLists(winnersList, runnerupsList, byesList) {
++  function renderSheet(winnersList, runnerupsList, byesList) {
 +    players = buildPlayers(winnersList, runnerupsList, byesList);
 +    winnersPositions = [...winnersList];
 +    runnerUpsPositions = [...runnerupsList].sort(numberOrder);
@@ -914,30 +1135,36 @@ index a658f80..bc422d4 100644
    let calculatePromise = $state();
    function calculate() {
      players = [];
-@@ -43,31 +76,33 @@
+@@ -43,31 +76,39 @@
      runnerUpsPositions = [];
      byesPositions = [];
      round = 0;
 -    calculatePromise = calculateDraws({ winners, runnerups }).then((data) => {
 +    scenarios = [];
 +    const missing = winners - runnerups;
-+    const useScenarios = runnerups > 0 && missing > 0;
-+    calculatePromise = calculateDraws({ winners, runnerups: useScenarios ? winners : runnerups }).then((data) => {
++    const wantsScenarios = runnerups > 0 && missing > 0;
++    // Scenario materialization scales with the bracket, so guard the scenario
++    // path with the same whole-number bound the Do Draw page uses for groups;
++    // the legacy paths keep their pre-existing behavior untouched.
++    if (wantsScenarios && (!Number.isInteger(winners) || !Number.isInteger(runnerups) || winners > 128)) {
++      calculatePromise = Promise.reject(
++        new Error("Enter whole numbers — winners up to 128, runner-ups from 0 to winners.")
++      );
++      return;
++    }
++    calculatePromise = calculateDraws({ winners, runnerups: wantsScenarios ? winners : runnerups }).then((data) => {
        round = data.rounds;
 -      for (let i = 0; i < round; i++) {
 -        players.push(`${i + 1}`);
-+      seedOrder = data.winners;
++      winnerSlots = data.winners;
 +      missingCount = missing;
-+      if (useScenarios) {
-+        scenarios = buildDrawScenarios(
-+          { winners: data.winners, runnerups: data.runnerups, byes: data.byes, round: data.rounds },
-+          missing
-+        );
++      if (wantsScenarios) {
++        scenarios = buildDrawScenarios(data, missing);
 +        selectedScenario = defaultScenarioIndex(scenarios, missing);
 +        const chosen = scenarios[selectedScenario];
-+        applyScenarioLists(seedOrder, chosen.runnerups, chosen.byes);
++        renderSheet(winnerSlots, chosen.runnerups, chosen.byes);
 +      } else {
-+        applyScenarioLists(data.winners, data.runnerups, data.byes);
++        renderSheet(data.winners, data.runnerups, data.byes);
        }
 -      data.byes.forEach((pos) => {
 -        players[pos - 1] = `${pos}: BYE`;
@@ -964,12 +1191,12 @@ index a658f80..bc422d4 100644
 +    const chosen = scenarios[idx];
 +    if (!chosen) return;
 +    selectedScenario = idx;
-+    applyScenarioLists(seedOrder, chosen.runnerups, chosen.byes);
++    renderSheet(winnerSlots, chosen.runnerups, chosen.byes);
 +  }
  </script>
  
  <div class="container mx-auto pt-3 px-3 flex flex-col">
-@@ -100,6 +135,35 @@
+@@ -100,6 +141,35 @@
    <div class="flex justify-end mr-2 mt-2">
      <Btn cls="bg-red-500 text-white" onclick={calculate}>Calculate</Btn>
    </div>

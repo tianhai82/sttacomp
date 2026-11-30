@@ -7,7 +7,7 @@ When the 'Draw Positions' tab is given fewer runner-ups than winners, some group
 **Key decisions**
 - Scenario sheets are built from the balanced base (`winners + winners` runner-up slots) via the same `calculateDraws` call Do Draw makes, so sheet numbers always match Do Draw dropdown numbers — this is the feature's core acceptance requirement. `(rejected: keep today's count-based template as one display — sketch shows it produces layouts Do Draw can never reach, e.g. W=8 R=2, so it cannot stay)`
 - One shared release primitive serves both tabs; Do Draw's `deriveActivePositions` delegates to it. `(rejected: two parallel implementations plus consistency tests only — the calculation methods must literally be the same code, per the human's requirement; tests alone allow drift)`
-- Default selected scenario is the most even split (`h = ⌊k/2⌋`), which reproduces today's displayed sheet exactly for power-of-2 winner counts (verified for missing = 1..7 with 8 winners). Odd winner counts can differ — today's template fires the redraw path there, which per-half releases cannot always reach (e.g. 5 winners / 4 runner-ups: today's template equals the h=1 scenario, not the h=0 default; 6 winners / 5 runner-ups is reachable by no scenario) — those counts simply open on the most even split.
+- The sheet always shows the most even split (`h = ⌊k/2⌋`), which reproduces today's displayed sheet exactly for power-of-2 winner counts (verified for missing = 1..7 with 8 winners). Every alternate scenario appears only as a differences note — for one missing runner-up the variants swap exactly one bye number and one runner-up number (human amendment at ship checkpoint: show the differing numbers, never switch the whole sheet) — plus an advice line for even missing counts directing the referee to draw those winners to different halves. Odd winner counts can differ from today's template — today's fires the redraw path there, which per-half releases cannot always reach (e.g. 5 winners / 4 runner-ups: today's template equals the h=1 scenario, not the h=0 default; 6 winners / 5 runner-ups is reachable by no scenario) — those counts simply open on the most even split.
 - `draw.ts` placement stays untouched — the balanced base sidesteps the odd-count imbalance found in the current template. `(rejected: repositioning extra byes inside getWinnersRunnerupsAndByes — unnecessary under the scenario model and it changes sheets the scenario model replaces anyway)`
 - `R = winners` and `R = 0` keep today's exact code path (no selector, no round change).
 
@@ -68,15 +68,15 @@ When the 'Draw Positions' tab is given fewer runner-ups than winners, some group
 ### Checkpoints: none
 ### Review: skip
 
-### R5: Draw Positions renders scenarios
-In `web/src/pages/Draw.svelte`, for `0 < runner-ups < winners`, the tab calculates the balanced base with the same `calculateDraws({ winners, runnerups: winners })` call Do Draw uses, builds the scenarios, shows the scenario selector (segmented buttons, compact dropdown when more than four), and renders the Winners / Runner-Ups / Byes sections and the bracket preview from the selected scenario. For `runner-ups = winners` or `runner-ups = 0` the page behaves exactly as today.
+### R5: Draw Positions renders the default sheet with a differences note
+In `web/src/pages/Draw.svelte`, for `0 < runner-ups < winners`, the tab calculates the balanced base with the same `calculateDraws({ winners, runnerups: winners })` call Do Draw uses, builds the scenarios, renders the **default (most even) scenario** as the sheet — Winners / Runner-Ups / Byes sections and the bracket preview — and shows a differences note in place of any selector: one line per alternate scenario naming only the bye numbers that replace the default's (the runner-up slots swap with them), plus an advice line when the missing count is even ("draw the winners without a runner-up to different halves"). For `runner-ups = winners` or `runner-ups = 0` the page behaves exactly as today.
 
 **Acceptance criteria**
-- Given winners = 8 and runner-ups = 7, When the calculation runs, Then the selector shows two labeled options with the lower-half scenario selected by default, the Byes section shows position 2, and the Runner-Ups section omits it.
-- Given the same calculation with the upper-half scenario selected, When the selection changes, Then the Byes section shows position 15 (in place of the lower-half scenario's position 2), the Runner-Ups section omits 15, and the bracket preview re-renders with the selected scenario's slots.
-- Given winners = 8 and runner-ups = 6, When the calculation runs, Then three selector options render with the h=1 (most even) scenario selected and its lists shown.
-- Given runner-ups equal to winners or zero, When the calculation runs, Then no selector renders and the section content matches the pre-change rendering for the same inputs.
-- Given the page at mobile width, When scenarios render, Then the selector wraps within the existing single-column layout without horizontal overflow.
+- Given winners = 8 and runner-ups = 7, When the calculation runs, Then the Byes section shows position 2 and the Runner-Ups section omits it, the bracket preview marks position 2 as the bye, and the differences note reads "Winner without runner-up drawn to the upper half: bye 15 replaces 2".
+- Given winners = 8 and runner-ups = 6 (even missing count), When the calculation runs, Then the Byes section shows the default `[2, 15]` and the note carries the advice to draw the 2 winners without a runner-up to different halves plus one swap line per alternate scenario ("bye 7 replaces 15" and "bye 10 replaces 2").
+- Given an odd missing count (winners = 8, runner-ups = 3), When the calculation runs, Then the note lists one swap line per alternate scenario and carries no even-split advice line.
+- Given runner-ups equal to winners or zero, When the calculation runs, Then no note renders and the section content matches the pre-change rendering for the same inputs.
+- Given the page at mobile width, When the note renders, Then it stays within the existing single-column layout without horizontal overflow.
 
 ### Checkpoints: none
 ### Review: skip

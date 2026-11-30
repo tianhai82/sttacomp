@@ -20,9 +20,10 @@
   let byesPositions = $state([]);
 
   // Scenario sheets: when some groups have no runner-up, the bye layout depends
-  // on which half those groups' winners are drawn to — present every variant.
+  // on which half those groups' winners are drawn to — show the default (most
+  // even) split as the sheet and note what swaps in each alternate scenario.
   let scenarios = $state([]);
-  let selectedScenario = $state(0);
+  let defaultIdx = $state(0);
   let missingCount = $state(0);
   let winnerSlots = $state([]);
 
@@ -94,8 +95,8 @@
       missingCount = missing;
       if (wantsScenarios) {
         scenarios = buildDrawScenarios(data, missing);
-        selectedScenario = defaultScenarioIndex(scenarios, missing);
-        const chosen = scenarios[selectedScenario];
+        defaultIdx = defaultScenarioIndex(scenarios, missing);
+        const chosen = scenarios[defaultIdx];
         renderSheet(winnerSlots, chosen.runnerups, chosen.byes);
       } else {
         renderSheet(data.winners, data.runnerups, data.byes);
@@ -103,12 +104,21 @@
     });
   }
 
-  function switchScenario(idx) {
-    const chosen = scenarios[idx];
-    if (!chosen) return;
-    selectedScenario = idx;
-    renderSheet(winnerSlots, chosen.runnerups, chosen.byes);
-  }
+  // One line per alternate scenario: only the bye numbers that swap (the
+  // runner-up slots swap with them), so the referee never re-reads the sheet.
+  let noteLines = $derived.by(() => {
+    const def = scenarios[defaultIdx];
+    if (!def) return [];
+    return scenarios
+      .filter((s) => s !== def)
+      .map((s) => {
+        const added = s.byes.filter((b) => !def.byes.includes(b)).sort(numberOrder);
+        const removed = def.byes.filter((b) => !s.byes.includes(b)).sort(numberOrder);
+        const noun = added.length === 1 ? "bye" : "byes";
+        const verb = added.length === 1 ? "replaces" : "replace";
+        return `${scenarioLabel(s, missingCount)}: ${noun} ${added.join(" and ")} ${verb} ${removed.join(" and ")}`;
+      });
+  });
 </script>
 
 <div class="container mx-auto pt-3 px-3 flex flex-col">
@@ -142,32 +152,16 @@
     <Btn cls="bg-red-500 text-white" onclick={calculate}>Calculate</Btn>
   </div>
   {#if scenarios.length > 1}
-    <div class="mx-2 mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Bye layout scenario">
-      {#if scenarios.length <= 4}
-        {#each scenarios as s, i}
-          <button
-            type="button"
-            class="border rounded px-3 py-1 text-sm {i === selectedScenario
-              ? 'border-red-500 bg-red-50 text-red-700 font-medium'
-              : 'border-gray-300 text-gray-600'}"
-            aria-pressed={i === selectedScenario ? 'true' : 'false'}
-            onclick={() => switchScenario(i)}
-          >
-            {scenarioLabel(s, missingCount)}
-          </button>
-        {/each}
-      {:else}
-        <select
-          class="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:border-red-500"
-          aria-label="Bye layout scenario"
-          value={String(selectedScenario)}
-          onchange={(e) => switchScenario(Number(e.target.value))}
-        >
-          {#each scenarios as s, i}
-            <option value={String(i)}>{scenarioLabel(s, missingCount)}</option>
-          {/each}
-        </select>
+    <div class="mx-2 mt-2 rounded border border-yellow-300 bg-yellow-50 px-3 py-2 text-sm text-gray-700">
+      {#if missingCount >= 2 && missingCount % 2 === 0}
+        <p class="font-medium">
+          Draw the {missingCount} winners without a runner-up to different halves — {missingCount / 2} in the
+          upper and {missingCount / 2} in the lower half.
+        </p>
       {/if}
+      {#each noteLines as line}
+        <p>{line}</p>
+      {/each}
     </div>
   {/if}
   {#await calculatePromise}
