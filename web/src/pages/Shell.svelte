@@ -1,5 +1,6 @@
 <script>
-  import { router, link, active } from "svelte-spa-router";
+  import { router, link } from "svelte-spa-router";
+  import active from "svelte-spa-router/active";
   import Logo from "../components/Logo.svelte";
   import Draw from "./Draw.svelte";
   import DrawPrep from "./DrawPrep.svelte";
@@ -37,7 +38,7 @@
     <a
       href="/"
       use:link
-      use:active={{ path: "/", className: "border-white bg-red-700", inactiveClassName: "border-transparent bg-red-600" }}
+      use:active={{ path: /^\/(?!draw-prep)/, className: "border-white bg-red-700", inactiveClassName: "border-transparent bg-red-600" }}
       class="h-full text-white ripple focus:outline-none px-3 border-b-2 flex items-center">
       <span class="hidden sm:inline">Draw Positions</span>
       <span class="sm:hidden text-sm">Positions</span>
@@ -45,7 +46,7 @@
     <a
       href={doDrawHref}
       use:link
-      use:active={{ path: "/draw-prep", className: "border-white bg-red-700", inactiveClassName: "border-transparent bg-red-600" }}
+      use:active={{ path: /^\/draw-prep/, className: "border-white bg-red-700", inactiveClassName: "border-transparent bg-red-600" }}
       class="h-full text-white ripple focus:outline-none px-3 border-b-2 flex items-center">
       <span class="hidden sm:inline">Do Draw</span>
       <span class="sm:hidden text-sm">Draw</span>

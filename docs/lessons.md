@@ -28,3 +28,4 @@ Retire rules that no longer apply during finalizing.
 - Normalize whitespace (`replace(/\s+/g, " ")`) before string-contains assertions on browser-test `textContent` — component templates break text across source lines and the DOM keeps the newlines.
 - Hand-derived algorithm results cited as design evidence must be recomputed by running the real code first — a hand-traced loop order silently differed from the implementation and a reviewer's recomputation caught it.
 - Guard free number inputs where derived collections scale with the value (whole-number check + upper bound at the collection site) — per-item materialization multiplies memory with the input.
+- svelte-spa-router v5 export shapes: `router`, `link`, `push`, `replace` are named exports of the main entry, but `active` is a **subpath** export — `import active from "svelte-spa-router/active"`. Importing `{ active }` from the main entry yields `undefined` and the action silently never applies its classes.

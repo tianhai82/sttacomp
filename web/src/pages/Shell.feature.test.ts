@@ -160,3 +160,44 @@ describe("Shell (R2: Do Draw tab returns to the sub-view you left)", () => {
     expect(groupsPanel()).not.toHaveClass("hidden");
   });
 });
+
+describe("Shell (R3: tab highlighting matches the shown view)", () => {
+  function tabs(): { positions: HTMLElement; doDraw: HTMLElement } {
+    const anchors = document.querySelectorAll(".h-12 a");
+    if (anchors.length !== 2) throw new Error("expected exactly two header tabs");
+    return { positions: anchors[0] as HTMLElement, doDraw: anchors[1] as HTMLElement };
+  }
+  const active = (el: HTMLElement) => {
+    expect(el).toHaveClass("border-white", "bg-red-700");
+    expect(el).not.toHaveClass("border-transparent");
+  };
+  const inactive = (el: HTMLElement) => {
+    expect(el).toHaveClass("border-transparent", "bg-red-600");
+    expect(el).not.toHaveClass("border-white");
+  };
+
+  it("highlights Positions at #/ and on garbage hashes, Do Draw on every draw-prep route", async () => {
+    storageSave(seededState("hl-draw", "Highlight Event"));
+    render(Shell);
+
+    await drive("#/");
+    active(tabs().positions);
+    inactive(tabs().doDraw);
+
+    await drive("#/draw-prep");
+    active(tabs().doDraw);
+    inactive(tabs().positions);
+
+    // The editing route highlights Do Draw — today's exact-match patterns leave
+    // both tabs inactive there.
+    await drive("#/draw-prep/draw/hl-draw");
+    await screen.findByText("Group 1");
+    active(tabs().doDraw);
+    inactive(tabs().positions);
+
+    // A garbage hash shows Positions, so Positions highlights too.
+    await drive("#/nonsense");
+    active(tabs().positions);
+    inactive(tabs().doDraw);
+  });
+});
