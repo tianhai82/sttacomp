@@ -52,3 +52,50 @@ export function releaseOppositeHalfSlots(
     released: [...topResult.released, ...bottomResult.released],
   };
 }
+
+// Scenario sheets ------------------------------------------------------------
+
+export interface ScenarioBase {
+  winners: number[];
+  runnerups: number[];
+  byes: number[];
+  round: number;
+}
+
+export interface DrawScenario {
+  /** Runner-up-less winners drawn to the upper half in this scenario (h). */
+  upperCount: number;
+  round: number;
+  /** Winner slots — identical across scenarios. */
+  winners: number[];
+  /** Runner-up slots that stay drawable in this scenario, in base-array order. */
+  runnerups: number[];
+  /** Base byes plus the released runner-up slots, in base order. */
+  byes: number[];
+}
+
+/**
+ * One scenario per feasible half-distribution of the runner-up-less winners:
+ * h of them in the upper half means h releases from the bottom runner-up
+ * sublist and missing−h from the top sublist. The feasible range is bounded by
+ * the winner slots each half holds, so every scenario is a legal draw.
+ */
+export function buildDrawScenarios(base: ScenarioBase, missing: number): DrawScenario[] {
+  const half = base.round / 2;
+  const topWinners = base.winners.filter((p) => p <= half).length;
+  const bottomWinners = base.winners.length - topWinners;
+  const hLo = Math.max(0, missing - bottomWinners);
+  const hHi = Math.min(missing, topWinners);
+  const scenarios: DrawScenario[] = [];
+  for (let h = hLo; h <= hHi; h++) {
+    const result = releaseOppositeHalfSlots(base.runnerups, base.round, missing - h, h);
+    scenarios.push({
+      upperCount: h,
+      round: base.round,
+      winners: [...base.winners],
+      runnerups: result.runnerups,
+      byes: [...base.byes, ...result.released],
+    });
+  }
+  return scenarios;
+}
