@@ -45,4 +45,56 @@ describe("DrawPrepGroups", () => {
     expect(onExport).toHaveBeenCalled();
   });
 
+  it("untick keeps the runner-up's NA and name and clears only the position", async () => {
+    const onChange = vi.fn();
+    const groups = makeGroups(1);
+    groups[0] = {
+      winner: { na: "TAN", name: "Tan A", position: 1 },
+      hasRunnerUp: true,
+      runnerUp: { na: "MAS", name: "Ali", position: 13 },
+    };
+    const { container } = render(DrawPrepGroups, {
+      props: {
+        groups,
+        availableWinnerPositions: [],
+        availableRunnerUpPositionsPerGroup: [[]],
+        onChange,
+        onExport: vi.fn(),
+      },
+    });
+    const box = container.querySelector("input[type='checkbox']")!;
+    box.checked = false; // the browser flips the box before the handler runs
+    await fireEvent.change(box);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0][0]).toEqual({
+      winner: { na: "TAN", name: "Tan A", position: 1 },
+      hasRunnerUp: false,
+      runnerUp: { na: "MAS", name: "Ali", position: null },
+    });
+  });
+
+  it("untick with no runner-up record keeps the record absent", async () => {
+    const onChange = vi.fn();
+    const groups = makeGroups(1);
+    groups[0].hasRunnerUp = false;
+    groups[0].runnerUp = null;
+    const { container } = render(DrawPrepGroups, {
+      props: {
+        groups,
+        availableWinnerPositions: [],
+        availableRunnerUpPositionsPerGroup: [[]],
+        onChange,
+        onExport: vi.fn(),
+      },
+    });
+    const box = container.querySelector("input[type='checkbox']")!;
+    box.checked = false;
+    await fireEvent.change(box);
+    expect(onChange.mock.calls[0][0][0]).toEqual({
+      winner: { na: "", name: "", position: null },
+      hasRunnerUp: false,
+      runnerUp: null,
+    });
+  });
+
 });

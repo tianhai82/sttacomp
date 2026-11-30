@@ -15,7 +15,9 @@
     const updated = [...groups];
     const patch = { [field]: value, ...extra };
     if (field === 'hasRunnerUp' && value === false) {
-      patch.runnerUp = null;
+      // Unticking releases only the position; NA and name are kept for a re-tick
+      const existing = updated[groupIndex]?.runnerUp;
+      patch.runnerUp = existing ? { ...existing, position: null } : null;
     }
     updated[groupIndex] = { ...updated[groupIndex], ...patch };
     onChange?.(updated);

@@ -47,7 +47,10 @@
 
   function toggleRunnerUp(e) {
     const hasRunnerUp = e.target.checked;
-    const extra = hasRunnerUp ? { runnerUp: { na: "", name: "", position: null } } : {};
+    // Ticking keeps any runner-up record the group already holds; an empty
+    // record is created only when there is none
+    const extra =
+      hasRunnerUp && !group.runnerUp ? { runnerUp: { na: "", name: "", position: null } } : {};
     dispatchUpdate("hasRunnerUp", hasRunnerUp, extra);
   }
 </script>

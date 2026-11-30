@@ -98,4 +98,50 @@ describe("GroupCard", () => {
     const runnerUpLabels = Array.from(spans).filter(s => s.textContent === "Runner-up");
     expect(runnerUpLabels.length).toBeGreaterThan(0);
   });
+
+  it("ticking keeps the existing runner-up record instead of blanking it", async () => {
+    const onUpdate = vi.fn();
+    const { container } = render(GroupCard, {
+      props: {
+        group: makeGroup({
+          hasRunnerUp: false,
+          runnerUp: { na: "MAS", name: "Ali", position: null },
+        }),
+        groupIndex: 1,
+        availableWinnerPositions: [],
+        availableRunnerUpPositions: [],
+        onUpdate,
+      },
+    });
+    const box = container.querySelector("input[type='checkbox']")!;
+    box.checked = true; // the browser flips the box before the handler runs
+    await fireEvent.change(box);
+    expect(onUpdate).toHaveBeenCalledWith({
+      groupIndex: 0,
+      field: "hasRunnerUp",
+      value: true,
+    });
+  });
+
+  it("ticking a group with no runner-up record creates an empty record", async () => {
+    const onUpdate = vi.fn();
+    const { container } = render(GroupCard, {
+      props: {
+        group: makeGroup({ hasRunnerUp: false, runnerUp: null }),
+        groupIndex: 1,
+        availableWinnerPositions: [],
+        availableRunnerUpPositions: [],
+        onUpdate,
+      },
+    });
+    const box = container.querySelector("input[type='checkbox']")!;
+    box.checked = true;
+    await fireEvent.change(box);
+    expect(onUpdate).toHaveBeenCalledWith({
+      groupIndex: 0,
+      field: "hasRunnerUp",
+      value: true,
+      runnerUp: { na: "", name: "", position: null },
+    });
+  });
 });
