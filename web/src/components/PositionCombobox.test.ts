@@ -112,3 +112,102 @@ describe("PositionCombobox — R1 typable prefix-filtered picker", () => {
     expect(input.hasAttribute("type")).toBe(false);
   });
 });
+
+describe("PositionCombobox — R2 commit and revert semantics", () => {
+  const bigPool = [1, 8, 9, 12, 16];
+
+  it("arrows move the highlight and Enter commits the highlighted match", async () => {
+    const { onCommit, input } = renderCombobox({ positions: bigPool });
+    await fireEvent.focus(input);
+    await type(input, "1"); // matches 1, 12, 16
+    await press(input, "ArrowDown");
+    await press(input, "ArrowDown"); // highlight lands on 16
+    await press(input, "Enter");
+    expect(onCommit).toHaveBeenCalledWith(16);
+  });
+
+  it("Enter with the default highlight commits the first match", async () => {
+    const { onCommit, input } = renderCombobox({ positions: bigPool });
+    await fireEvent.focus(input);
+    await type(input, "1");
+    await press(input, "Enter");
+    expect(onCommit).toHaveBeenCalledWith(1);
+  });
+
+  it("Enter with zero matches dispatches nothing and keeps the dropdown open", async () => {
+    const { onCommit, container, input } = renderCombobox({ positions: bigPool });
+    await fireEvent.focus(input);
+    await type(input, "99");
+    await press(input, "Enter");
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+    expect(container.textContent).toContain("No match");
+  });
+
+  it("blur with an ambiguous query reverts to the committed value", async () => {
+    const { onCommit, input } = renderCombobox({ positions: bigPool, value: 8 });
+    await fireEvent.focus(input);
+    await type(input, "1"); // three matches, nothing chosen
+    await fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(input.value).toBe("8");
+  });
+
+  it("blur with a unique match commits it", async () => {
+    const { onCommit, input } = renderCombobox({ positions: bigPool });
+    await fireEvent.focus(input);
+    await type(input, "16");
+    await fireEvent.blur(input);
+    expect(onCommit).toHaveBeenCalledWith(16);
+    // the parent applies the commit; display follows the value prop
+    await rerender({ props: { positions: bigPool, value: 16 } });
+    expect(input.value).toBe("16");
+  });
+
+  it("blur with no matches keeps the committed value and dispatches nothing", async () => {
+    const { onCommit, input } = renderCombobox({ positions: bigPool, value: 8 });
+    await fireEvent.focus(input);
+    await type(input, "99");
+    await fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(input.value).toBe("8");
+  });
+
+  it("Esc reverts to the committed value and closes without dispatching", async () => {
+    const { onCommit, input } = renderCombobox({ positions: bigPool, value: 8 });
+    await fireEvent.focus(input);
+    await type(input, "9");
+    await press(input, "Escape");
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(input.value).toBe("8");
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("skips no-op commits when the match equals the committed value", async () => {
+    const { onCommit, input } = renderCombobox({ positions: bigPool, value: 12 });
+    await fireEvent.focus(input);
+    await type(input, "12");
+    await press(input, "Enter");
+    expect(onCommit).not.toHaveBeenCalled();
+    await fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it("an untouched focus + blur dispatches nothing", async () => {
+    const { onCommit, input } = renderCombobox({ positions: [13] });
+    await fireEvent.focus(input);
+    await fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it("an external value change keeps in-flight typing and applies normal rules on blur", async () => {
+    const { onCommit, input, rerender } = renderCombobox({ positions: bigPool, value: 8 });
+    await fireEvent.focus(input);
+    await type(input, "16");
+    // another card's commit cascades a value change on this picker
+    await rerender({ props: { positions: bigPool, value: null } });
+    expect(input.value).toBe("16"); // the referee's typing wins
+    await fireEvent.blur(input);
+    expect(onCommit).toHaveBeenCalledWith(16); // unique match still commits
+  });
+});
