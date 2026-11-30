@@ -90,6 +90,94 @@ describe("GroupCard", () => {
     );
   });
 
+  it("picking a winner position dispatches the same payload the select emitted", async () => {
+    const onUpdate = vi.fn();
+    const { container } = render(GroupCard, {
+      props: {
+        group: makeGroup(),
+        groupIndex: 1,
+        availableWinnerPositions: [5],
+        availableRunnerUpPositions: [],
+        onUpdate,
+      },
+    });
+    const input = container.querySelector("input[role='combobox']")!;
+    await fireEvent.focus(input);
+    await fireEvent.input(input, { target: { value: "5" } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+    expect(onUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupIndex: 0,
+        field: "winner",
+        value: expect.objectContaining({ position: 5 }),
+      })
+    );
+  });
+
+  it("picking a runner-up position dispatches the same payload the select emitted", async () => {
+    const onUpdate = vi.fn();
+    const { container } = render(GroupCard, {
+      props: {
+        group: makeGroup({
+          winner: { na: "", name: "", position: 1 },
+          runnerUp: { na: "", name: "", position: null },
+        }),
+        groupIndex: 2,
+        availableWinnerPositions: [],
+        availableRunnerUpPositions: [3],
+        onUpdate,
+      },
+    });
+    const input = container.querySelectorAll("input[role='combobox']")[1];
+    await fireEvent.focus(input);
+    await fireEvent.input(input, { target: { value: "3" } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+    expect(onUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupIndex: 1,
+        field: "runnerUp",
+        value: expect.objectContaining({ position: 3 }),
+      })
+    );
+  });
+
+  it("clearing a winner position with × dispatches position null like the empty option did", async () => {
+    const onUpdate = vi.fn();
+    const { container } = render(GroupCard, {
+      props: {
+        group: makeGroup({ winner: { na: "", name: "", position: 5 } }),
+        groupIndex: 1,
+        availableWinnerPositions: [],
+        availableRunnerUpPositions: [],
+        onUpdate,
+      },
+    });
+    const button = screen.getByRole("button", { name: "Clear Group 1 winner position" });
+    await fireEvent.mouseDown(button);
+    expect(onUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupIndex: 0,
+        field: "winner",
+        value: expect.objectContaining({ position: null }),
+      })
+    );
+  });
+
+  it("the runner-up picker is disabled while its group's winner is unplaced", () => {
+    const { container } = render(GroupCard, {
+      props: {
+        group: makeGroup({ winner: { na: "", name: "", position: null } }),
+        groupIndex: 1,
+        availableWinnerPositions: [1],
+        availableRunnerUpPositions: [3],
+        onUpdate: vi.fn(),
+      },
+    });
+    const inputs = container.querySelectorAll("input[role='combobox']");
+    expect(inputs[1].disabled).toBe(true);
+    expect(inputs[0].disabled).toBe(false);
+  });
+
   it("hides runner-up row when hasRunnerUp is false", () => {
     const { container } = render(GroupCard, {
       props: {
