@@ -1,4 +1,6 @@
 <script>
+  import PositionCombobox from "./PositionCombobox.svelte";
+
   let {
     group,
     groupIndex = 1,
@@ -34,16 +36,6 @@
   function dispatchRunnerUpUpdate(field, value) {
     const runnerUp = { ...(group.runnerUp || EMPTY_RUNNER_UP), [field]: value };
     dispatchUpdate("runnerUp", runnerUp);
-  }
-
-  function onWinnerPositionSelect(e) {
-    const val = e.target.value;
-    dispatchWinnerUpdate("position", val === "" ? null : parseInt(val, 10));
-  }
-
-  function onRunnerUpPositionSelect(e) {
-    const val = e.target.value;
-    dispatchRunnerUpUpdate("position", val === "" ? null : parseInt(val, 10));
   }
 
   function untickMessage(effect) {
@@ -117,18 +109,12 @@
       value={group.winner.name}
       oninput={(e) => dispatchWinnerUpdate("name", e.target.value)}
     />
-    {#key availableWinnerPositions.join(",")}
-      <select
-        class="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:border-red-500"
-        value={group.winner.position ?? ""}
-        onchange={onWinnerPositionSelect}
-      >
-        <option value="">Position</option>
-        {#each winnerSelectOptions as pos}
-          <option value={pos}>{pos}</option>
-        {/each}
-      </select>
-    {/key}
+    <PositionCombobox
+      positions={winnerSelectOptions}
+      value={group.winner.position}
+      label={`Group ${groupIndex} winner position`}
+      onCommit={(pos) => dispatchWinnerUpdate("position", pos)}
+    />
   </div>
 
   <!-- Runner-up row -->
@@ -150,19 +136,13 @@
         value={group.runnerUp.name}
         oninput={(e) => dispatchRunnerUpUpdate("name", e.target.value)}
       />
-      {#key availableRunnerUpPositions.join(",")}
-        <select
-          class="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:border-red-500"
-          value={group.runnerUp.position ?? ""}
-          onchange={onRunnerUpPositionSelect}
-          disabled={group.winner.position === null}
-        >
-          <option value="">Position</option>
-          {#each runnerUpSelectOptions as pos}
-            <option value={pos}>{pos}</option>
-          {/each}
-        </select>
-      {/key}
+      <PositionCombobox
+        positions={runnerUpSelectOptions}
+        value={group.runnerUp?.position ?? null}
+        disabled={group.winner.position === null}
+        label={`Group ${groupIndex} runner-up position`}
+        onCommit={(pos) => dispatchRunnerUpUpdate("position", pos)}
+      />
     </div>
   {/if}
 </div>

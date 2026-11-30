@@ -28,7 +28,7 @@ describe("GroupCard", () => {
     expect(container.textContent).toContain("Group 3");
   });
 
-  it("shows available winner positions in dropdown", () => {
+  it("shows available winner positions in dropdown", async () => {
     const { container } = render(GroupCard, {
       props: {
         group: makeGroup(),
@@ -38,8 +38,11 @@ describe("GroupCard", () => {
         onUpdate: vi.fn(),
       },
     });
-    const select = container.querySelectorAll("select")[0];
-    const options = Array.from(select.options).map(o => o.value);
+    const input = container.querySelector("input[role='combobox']")!;
+    await fireEvent.focus(input);
+    const options = Array.from(
+      container.querySelectorAll('[role="option"]')
+    ).map(o => o.textContent!.trim());
     expect(options).toContain("1");
     expect(options).toContain("4");
     expect(options).toContain("5");

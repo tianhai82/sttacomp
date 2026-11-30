@@ -80,9 +80,18 @@ async function tick(box: HTMLInputElement) {
   await fireEvent.change(box);
 }
 
-function runnerUpSelect(card: HTMLElement): HTMLSelectElement {
-  const selects = card.querySelectorAll("select");
-  return selects[selects.length - 1] as HTMLSelectElement;
+// Reader shim: the position picker is a combobox; expose the select-shaped
+// view (value from the input's display text, options from its listbox, which
+// stays in the DOM even while closed) so the assertions below are untouched.
+function runnerUpSelect(card: HTMLElement): { value: string; options: { value: string }[] } {
+  const inputs = Array.from(card.querySelectorAll("input[role='combobox']"));
+  const input = inputs[inputs.length - 1] as HTMLInputElement;
+  if (!input) throw new Error("runner-up combobox not found");
+  const list = document.getElementById(input.getAttribute("aria-controls")!);
+  const options = Array.from(list!.querySelectorAll('[role="option"]')).map((o) => ({
+    value: o.textContent!.trim(),
+  }));
+  return { value: input.value, options };
 }
 
 // The chart renders a desktop and a mobile markup, so each position label appears twice.
