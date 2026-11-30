@@ -154,7 +154,7 @@ describe("PositionCombobox — R2 commit and revert semantics", () => {
   });
 
   it("blur with a unique match commits it", async () => {
-    const { onCommit, input } = renderCombobox({ positions: bigPool });
+    const { onCommit, input, rerender } = renderCombobox({ positions: bigPool });
     await fireEvent.focus(input);
     await type(input, "16");
     await fireEvent.blur(input);
