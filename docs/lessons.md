@@ -24,3 +24,7 @@ Retire rules that no longer apply during finalizing.
 - Import `cleanup` from `@testing-library/svelte`, never from `vitest` (vitest has no such export); and call `rerender({...})` — the `rerender({ props: {...} })` form is deprecated.
 - When a page persists via a debounced autosave or on unmount, assert persisted state only after `cleanup()` — a read right after the action races the save.
 - Date-boundary tests: don't compute `Date.now() - X` in the fixture and compare against a fresh cutoff inside the unit under test — the real clock ticks between the two and flips the boundary. Freeze time or derive both sides from one timestamp.
+- When two surfaces must never disagree on a computation, extract one shared primitive both call — keeping implementations separate with only consistency tests between them still allows drift.
+- Normalize whitespace (`replace(/\s+/g, " ")`) before string-contains assertions on browser-test `textContent` — component templates break text across source lines and the DOM keeps the newlines.
+- Hand-derived algorithm results cited as design evidence must be recomputed by running the real code first — a hand-traced loop order silently differed from the implementation and a reviewer's recomputation caught it.
+- Guard free number inputs where derived collections scale with the value (whole-number check + upper bound at the collection site) — per-item materialization multiplies memory with the input.
