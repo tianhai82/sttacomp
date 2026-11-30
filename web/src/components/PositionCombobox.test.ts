@@ -81,7 +81,7 @@ describe("PositionCombobox — R1 typable prefix-filtered picker", () => {
     expect(input.value).toBe("1");
     expect(input.getAttribute("aria-expanded")).toBe("true");
 
-    await rerender({ props: { positions: [4, 5, 8], value: null } });
+    await rerender({ positions: [4, 5, 8], value: null });
 
     expect(input.value).toBe("1");
     expect(input.getAttribute("aria-expanded")).toBe("true");
@@ -100,7 +100,7 @@ describe("PositionCombobox — R1 typable prefix-filtered picker", () => {
     const options = container.querySelectorAll('[role="option"]');
     expect(options.length).toBe(4);
     // the committed option carries aria-selected
-    await rerender({ props: { positions: [1, 4, 5, 8], value: 4 } });
+    await rerender({ positions: [1, 4, 5, 8], value: 4 });
     const selected = Array.from(
       container.querySelectorAll('[role="option"][aria-selected="true"]')
     );
@@ -160,7 +160,7 @@ describe("PositionCombobox — R2 commit and revert semantics", () => {
     await fireEvent.blur(input);
     expect(onCommit).toHaveBeenCalledWith(16);
     // the parent applies the commit; display follows the value prop
-    await rerender({ props: { positions: bigPool, value: 16 } });
+    await rerender({ positions: bigPool, value: 16 });
     expect(input.value).toBe("16");
   });
 
@@ -205,9 +205,46 @@ describe("PositionCombobox — R2 commit and revert semantics", () => {
     await fireEvent.focus(input);
     await type(input, "16");
     // another card's commit cascades a value change on this picker
-    await rerender({ props: { positions: bigPool, value: null } });
+    await rerender({ positions: bigPool, value: null });
     expect(input.value).toBe("16"); // the referee's typing wins
     await fireEvent.blur(input);
     expect(onCommit).toHaveBeenCalledWith(16); // unique match still commits
+  });
+});
+
+describe("PositionCombobox — R3 clearing a committed position", () => {
+  function clearButton() {
+    return screen.getByRole("button", { name: "Clear Group 1 winner position" });
+  }
+
+  it("the × button clears the committed position with a null payload", async () => {
+    const { onCommit, input, rerender } = renderCombobox({ value: 5 });
+    await fireEvent.mouseDown(clearButton());
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith(null);
+    // the parent applies the clear; the input returns to its placeholder
+    await rerender({ positions: [1, 4, 5, 8], value: null });
+    expect(input.value).toBe("");
+    expect(input.placeholder).toBe("Position");
+  });
+
+  it("no × renders when nothing is committed", () => {
+    renderCombobox();
+    expect(screen.queryByRole("button", { name: "Clear Group 1 winner position" })).toBeNull();
+  });
+
+  it("no × renders and the input is inert when disabled", () => {
+    const { input } = renderCombobox({ value: 5, disabled: true });
+    expect(screen.queryByRole("button", { name: "Clear Group 1 winner position" })).toBeNull();
+    expect(input.disabled).toBe(true);
+  });
+
+  it("activating × with an in-flight unique query dispatches only the clear", async () => {
+    const { onCommit, input } = renderCombobox({ value: 5 });
+    await fireEvent.focus(input);
+    await type(input, "1"); // unique in-flight match
+    await fireEvent.mouseDown(clearButton());
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith(null); // the query was never blur-committed
   });
 });
