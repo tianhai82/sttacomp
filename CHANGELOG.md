@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 — Guarded "Has runner-up" toggle
+
+- Unticking a group no longer deletes its runner-up: NA and name are kept and only the position is released; ticking the group again restores the row (v2.1.0)
+- An untick that would clear a saved detail or another group's drawn runner-up position asks for confirmation first; Cancel changes nothing
+- The "Has runner-up" toggle moved from the strip between the input rows to a compact label beside the group title, out of the mis-click zone
+- Export format unchanged — a file may carry an unticked group's runner-up NA and name; such files import exactly as before
+
 ## 2026-05-16 — URL routing & import improvements
 
 - Added `/draw-prep/draw/:id` route — each draw has a shareable URL with browser back/forward support

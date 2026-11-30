@@ -17,3 +17,6 @@ Retire rules that no longer apply during finalizing.
 - Always verify migration edits actually saved by grepping for old patterns afterward — the edit tool can silently fail if oldText doesn't match exactly.
 - Svelte 5 does not support event modifiers like `onclick|stopPropagation`. Use `onclick={(e) => { e.stopPropagation(); handler(); }}` instead.
 - Explicitly save state before clearing it when navigating away (e.g. `state = null` then `push()`). `onDestroy` won't fire in time if state is already nulled — the save will be skipped.
+- happy-dom does not flip a checkbox on a fired click — set `box.checked` to the post-click value before firing the change event, or the handler reads the wrong state.
+- happy-dom does forward clicks on a label's contents to its input — clicking the words inside a label exercises the native label→input path in component tests.
+- Anchor component-test DOM lookups structurally (`closest` to a stable class) rather than walking to `parentElement` — a wrapper added around a heading silently changes what the walk returns.
