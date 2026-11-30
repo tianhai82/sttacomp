@@ -7,6 +7,7 @@ A tournament draw calculator and draw preparation tool built with Svelte and dep
 - **Draw Calculator** — Compute knockout tournament draw positions from group stage results. When runner-ups are fewer than winners, the sheet shows the most even legal layout plus a card-workflow note (which runner-up cards to discard, which bye-pool cards go into the runner-up draw), always consistent with the Do Draw tab
 - **Draw Preparation** — Define groups, fill in winner/runner-up details, draw positions interactively (type to filter position numbers, Enter to place, × to clear), and preview the knockout chart. Supports event naming, export/import of draw state with 7-day local persistence.
 - **Multiple Draws** — All draws are saved locally and shown on a "My Draws" landing page. Create, open, switch between, and delete draws easily.
+- **Tab Retention** — Switching between the Draw Positions and Do Draw tabs keeps everything as you left it: the calculated sheet, the open draw, the mobile chart sub-tab, and half-filled setup forms (keep-alive shell, see docs/adr/0003)
 - **Responsive** — Desktop side-by-side layout; mobile bottom tab bar with chart sub-tabs
 
 ## Tech Stack
