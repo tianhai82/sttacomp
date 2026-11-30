@@ -2,6 +2,7 @@
   import Btn from "../components/Btn.svelte";
   import { calculateDraws } from "../lib/calculateDraw";
   import SplitDraw from "../components/SplitDraw.svelte";
+  import { buildDrawScenarios, defaultScenarioIndex, scenarioLabel } from "../lib/drawScenarios";
 
   let winners = $state(20);
   let runnerups = $state(20);
@@ -17,6 +18,12 @@
   let winnersPositionDisplay = $derived(sorted ? sortedWinnersPosition : winnersPositions);
   let runnerUpsPositions = $state([]);
   let byesPositions = $state([]);
+
+  // Scenario sheets: when some groups have no runner-up, the bye layout depends
+  // on which half those groups' winners are drawn to — present every variant.
+  let scenarios = $state([]);
+  let selectedScenario = $state(0);
+  let missingCount = $state(0);
 
   let winnersGrpsOf4 = $derived(groupInto4s(winnersPositionDisplay));
   let runnerUpsGrpsOf4 = $derived(groupInto4s(runnerUpsPositions));
@@ -36,6 +43,32 @@
     if (n <= 2) return String(n);
     return "=" + (Math.pow(2, Math.floor(Math.log2(n - 1))) + 1);
   }
+
+  let seedOrder = [];
+  function buildPlayers(winnersList, runnerupsList, byesList) {
+    const list = [];
+    for (let i = 0; i < round; i++) {
+      list.push(`${i + 1}`);
+    }
+    byesList.forEach((pos) => {
+      list[pos - 1] = `${pos}: BYE`;
+    });
+    winnersList.forEach((pos, i) => {
+      list[pos - 1] = `${pos}: Winner: ${winnerSeedLabel(i + 1)}`;
+    });
+    runnerupsList.forEach((pos) => {
+      list[pos - 1] = `${pos}: Runner-up`;
+    });
+    return list;
+  }
+
+  function applyScenarioLists(winnersList, runnerupsList, byesList) {
+    players = buildPlayers(winnersList, runnerupsList, byesList);
+    winnersPositions = [...winnersList];
+    runnerUpsPositions = [...runnerupsList].sort(numberOrder);
+    byesPositions = [...byesList].sort(numberOrder);
+  }
+
   let calculatePromise = $state();
   function calculate() {
     players = [];
@@ -43,30 +76,32 @@
     runnerUpsPositions = [];
     byesPositions = [];
     round = 0;
-    calculatePromise = calculateDraws({ winners, runnerups }).then((data) => {
+    scenarios = [];
+    const missing = winners - runnerups;
+    const useScenarios = runnerups > 0 && missing > 0;
+    calculatePromise = calculateDraws({ winners, runnerups: useScenarios ? winners : runnerups }).then((data) => {
       round = data.rounds;
-      for (let i = 0; i < round; i++) {
-        players.push(`${i + 1}`);
+      seedOrder = data.winners;
+      missingCount = missing;
+      if (useScenarios) {
+        scenarios = buildDrawScenarios(
+          { winners: data.winners, runnerups: data.runnerups, byes: data.byes, round: data.rounds },
+          missing
+        );
+        selectedScenario = defaultScenarioIndex(scenarios, missing);
+        const chosen = scenarios[selectedScenario];
+        applyScenarioLists(seedOrder, chosen.runnerups, chosen.byes);
+      } else {
+        applyScenarioLists(data.winners, data.runnerups, data.byes);
       }
-      data.byes.forEach((pos) => {
-        players[pos - 1] = `${pos}: BYE`;
-        byesPositions.push(pos);
-      });
-      data.winners.forEach((pos, i) => {
-        players[pos - 1] = `${pos}: Winner: ${winnerSeedLabel(i + 1)}`;
-        winnersPositions.push(pos);
-      });
-      data.runnerups.forEach((pos) => {
-        players[pos - 1] = `${pos}: Runner-up`;
-        runnerUpsPositions.push(pos);
-      });
-      players = players;
-      winnersPositions = winnersPositions;
-      runnerUpsPositions.sort(numberOrder);
-      runnerUpsPositions = runnerUpsPositions;
-      byesPositions.sort(numberOrder);
-      byesPositions = byesPositions;
     });
+  }
+
+  function switchScenario(idx) {
+    const chosen = scenarios[idx];
+    if (!chosen) return;
+    selectedScenario = idx;
+    applyScenarioLists(seedOrder, chosen.runnerups, chosen.byes);
   }
 </script>
 
@@ -100,6 +135,35 @@
   <div class="flex justify-end mr-2 mt-2">
     <Btn cls="bg-red-500 text-white" onclick={calculate}>Calculate</Btn>
   </div>
+  {#if scenarios.length > 1}
+    <div class="mx-2 mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Bye layout scenario">
+      {#if scenarios.length <= 4}
+        {#each scenarios as s, i}
+          <button
+            type="button"
+            class="border rounded px-3 py-1 text-sm {i === selectedScenario
+              ? 'border-red-500 bg-red-50 text-red-700 font-medium'
+              : 'border-gray-300 text-gray-600'}"
+            aria-pressed={i === selectedScenario ? 'true' : 'false'}
+            onclick={() => switchScenario(i)}
+          >
+            {scenarioLabel(s, missingCount)}
+          </button>
+        {/each}
+      {:else}
+        <select
+          class="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:border-red-500"
+          aria-label="Bye layout scenario"
+          value={String(selectedScenario)}
+          onchange={(e) => switchScenario(Number(e.target.value))}
+        >
+          {#each scenarios as s, i}
+            <option value={String(i)}>{scenarioLabel(s, missingCount)}</option>
+          {/each}
+        </select>
+      {/if}
+    </div>
+  {/if}
   {#await calculatePromise}
     <div
       class="rounded-lg mt-4 mx-2 p-4 shadow-md bg-blue-100 flex items-center"
