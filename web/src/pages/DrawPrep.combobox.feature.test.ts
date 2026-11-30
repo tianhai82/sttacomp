@@ -52,17 +52,8 @@ async function renderDraw(state: DrawPrepState) {
   return container;
 }
 
-function groupCard(container: HTMLElement, n: number): HTMLElement {
-  const heading = Array.from(container.querySelectorAll("h3")).find(
-    (h) => h.textContent!.trim() === `Group ${n}`
-  );
-  const card = heading?.closest(".rounded-lg");
-  if (!card) throw new Error(`Group ${n} card not found`);
-  return card as HTMLElement;
-}
-
-function comboboxInputs(card: HTMLElement): HTMLInputElement[] {
-  return Array.from(card.querySelectorAll("input[role='combobox']")) as HTMLInputElement[];
+function positionPicker(role: string): HTMLInputElement {
+  return screen.getByRole("combobox", { name: role }) as HTMLInputElement;
 }
 
 // The chart renders a desktop and a mobile markup, so each position label appears twice.
@@ -86,17 +77,16 @@ describe("DrawPrep feature acceptance: position combobox", () => {
   });
 
   it("the runner-up picker lists exactly DrawPrep's opposite-half pool for its group", async () => {
-    const container = await renderDraw(buildState(undrawnGroups()));
-    const card = groupCard(container, 1);
+    await renderDraw(buildState(undrawnGroups()));
 
     // place Group 1's winner at position 1
-    const winnerBox = comboboxInputs(card)[0];
+    const winnerBox = positionPicker("Group 1 winner position");
     await fireEvent.focus(winnerBox);
     await fireEvent.input(winnerBox, { target: { value: "1" } });
     await fireEvent.keyDown(winnerBox, { key: "Enter" });
 
     // Group 1's runner-up pool = base runner-ups in the opposite half of 1 (round 16)
-    const ruBox = comboboxInputs(card)[1];
+    const ruBox = positionPicker("Group 1 runner-up position");
     const list = document.getElementById(ruBox.getAttribute("aria-controls")!);
     const choices = Array.from(list!.querySelectorAll('[role="option"]')).map((o) =>
       o.textContent!.trim()
@@ -106,11 +96,10 @@ describe("DrawPrep feature acceptance: position combobox", () => {
 
   it("places a winner and a runner-up by typing a prefix + Enter, then clears the runner-up with ×", async () => {
     const container = await renderDraw(buildState(undrawnGroups()));
-    const card = groupCard(container, 1);
 
     // Winner of Group 1: pool [1, 8, 9, 12, 16]; "1" matches 1, 12, 16; Enter commits
     // the highlighted first match (1).
-    const winnerBox = comboboxInputs(card)[0];
+    const winnerBox = positionPicker("Group 1 winner position");
     await fireEvent.focus(winnerBox);
     await fireEvent.input(winnerBox, { target: { value: "1" } });
     await fireEvent.keyDown(winnerBox, { key: "Enter" });
@@ -120,7 +109,7 @@ describe("DrawPrep feature acceptance: position combobox", () => {
 
     // Runner-up of Group 1: opposite half of position 1 in round 16 → pool [13, 14];
     // "1" matches both; Enter commits the highlighted first match (13).
-    const runnerUpBox = comboboxInputs(card)[1];
+    const runnerUpBox = positionPicker("Group 1 runner-up position");
     await fireEvent.focus(runnerUpBox);
     await fireEvent.input(runnerUpBox, { target: { value: "1" } });
     await fireEvent.keyDown(runnerUpBox, { key: "Enter" });

@@ -10,16 +10,17 @@
     onUpdate,
   } = $props();
 
+  function selectOptions(pool, own) {
+    // a card's own committed position stays listed even when no longer available
+    return own != null && !pool.includes(own) ? [own, ...pool] : pool;
+  }
+
   let winnerSelectOptions = $derived(
-    group.winner.position !== null && !availableWinnerPositions.includes(group.winner.position)
-      ? [group.winner.position, ...availableWinnerPositions]
-      : availableWinnerPositions
+    selectOptions(availableWinnerPositions, group.winner.position)
   );
 
   let runnerUpSelectOptions = $derived(
-    group.runnerUp?.position != null && !availableRunnerUpPositions.includes(group.runnerUp.position)
-      ? [group.runnerUp.position, ...availableRunnerUpPositions]
-      : availableRunnerUpPositions
+    selectOptions(availableRunnerUpPositions, group.runnerUp?.position ?? null)
   );
 
   const EMPTY_RUNNER_UP = { na: "", name: "", position: null };

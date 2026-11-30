@@ -11,6 +11,7 @@
   let edited = $state(false); // the picker was edited since focus
   let open = $state(false);
   let activeIndex = $state(0);
+  let inputEl = $state(null);
 
   let filtered = $derived(
     edited ? positions.filter((p) => String(p).startsWith(query)) : positions
@@ -19,26 +20,33 @@
   let activePos = $derived(
     filtered.length ? filtered[Math.min(activeIndex, filtered.length - 1)] : null
   );
-  let activeDesc = $derived(
-    open && activePos !== null ? `${listId}-opt-${activePos}` : undefined
-  );
+  let activeDesc = $derived(open && activePos !== null ? optionId(activePos) : undefined);
 
-  $effect(() => {
-    // Keep the highlight inside the list when the pool shrinks externally.
-    if (activeIndex >= filtered.length) activeIndex = Math.max(filtered.length - 1, 0);
-  });
+  function optionId(pos) {
+    return `${listId}-opt-${pos}`;
+  }
 
   $effect(() => {
     if (open && activePos !== null) {
-      document.getElementById(`${listId}-opt-${activePos}`)?.scrollIntoView?.({ block: "nearest" });
+      document.getElementById(optionId(activePos))?.scrollIntoView?.({ block: "nearest" });
     }
   });
 
-  function commit(pos) {
-    if (pos !== value) onCommit(pos);
+  $effect(() => {
+    // Untouched since focus: the committed value shows fully selected, so the
+    // first keystroke overwrites it instead of appending.
+    if (open && !edited && inputEl) inputEl.select?.();
+  });
+
+  function revert() {
     edited = false;
     query = "";
     open = false;
+  }
+
+  function commit(pos) {
+    if (pos !== value) onCommit(pos);
+    revert();
   }
 
   function onfocus() {
@@ -56,13 +64,13 @@
   }
 
   function onblur() {
-    if (edited && filtered.length === 1) {
+    // Only an edited, non-empty query commits a unique match — deleting back to
+    // empty must never place a position on blur.
+    if (edited && query !== "" && filtered.length === 1) {
       commit(filtered[0]);
       return;
     }
-    edited = false;
-    query = "";
-    open = false;
+    revert();
   }
 
   function onkeydown(e) {
@@ -77,15 +85,14 @@
         activeIndex = (activeIndex + dir + filtered.length) % filtered.length;
       }
     } else if (e.key === "Enter") {
-      // Enter always commits the highlighted match; with no matches it does nothing.
-      if (open && activePos !== null) {
+      // Enter acts only on an edited picker — a stray Enter on untouched focus
+      // never places a position (native-select parity).
+      if (edited && open && activePos !== null) {
         e.preventDefault();
         commit(activePos);
       }
     } else if (e.key === "Escape" && open) {
-      edited = false;
-      query = "";
-      open = false;
+      revert();
     }
   }
 
@@ -100,9 +107,7 @@
     // never blur-commits first because the default mousedown is prevented.
     e.preventDefault();
     if (value !== null) onCommit(null);
-    edited = false;
-    query = "";
-    open = false;
+    revert();
   }
 </script>
 
@@ -117,6 +122,7 @@
     inputmode="numeric"
     placeholder="Position"
     disabled={disabled}
+    bind:this={inputEl}
     class="border border-gray-300 rounded px-2 py-1 w-20 text-sm focus:outline-none focus:border-red-500 disabled:opacity-50"
     value={display}
     onfocus={onfocus}
@@ -140,11 +146,11 @@
   >
     {#each filtered as pos, i (pos)}
       <li
-        id={`${listId}-opt-${pos}`}
+        id={optionId(pos)}
         role="option"
         aria-selected={pos === value}
         class="position-option px-2 py-1 text-sm cursor-pointer hover:bg-gray-100 whitespace-nowrap"
-        class:hl={i === Math.min(activeIndex, filtered.length - 1)}
+        class:highlighted={pos === activePos}
         onmousedown={(e) => pickOption(e, pos)}
       >{pos}</li>
     {/each}
@@ -163,7 +169,7 @@
     min-block-size: 24px;
     padding: 0 0.25rem;
   }
-  .position-option.hl {
+  .position-option.highlighted {
     background-color: #f3f4f6; /* gray-100 — kept for High Contrast fallbacks */
     outline: 1px solid #ef4444; /* red-500, outline-based like the input focus ring */
     outline-offset: -1px;

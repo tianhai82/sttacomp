@@ -111,6 +111,13 @@ describe("PositionCombobox — R1 typable prefix-filtered picker", () => {
     const { input } = renderCombobox();
     expect(input.hasAttribute("type")).toBe(false);
   });
+
+  it("focus selects the committed value for overwrite", async () => {
+    const { input } = renderCombobox({ value: 5 });
+    await fireEvent.focus(input);
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(1); // "5" fully selected
+  });
 });
 
 describe("PositionCombobox — R2 commit and revert semantics", () => {
@@ -197,6 +204,22 @@ describe("PositionCombobox — R2 commit and revert semantics", () => {
     const { onCommit, input } = renderCombobox({ positions: [13] });
     await fireEvent.focus(input);
     await fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it("blur after typing and deleting back to empty dispatches nothing, even on a one-option pool", async () => {
+    const { onCommit, input } = renderCombobox({ positions: [13] });
+    await fireEvent.focus(input);
+    await type(input, "1");
+    await type(input, "");
+    await fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it("an untouched focus + Enter dispatches nothing", async () => {
+    const { onCommit, input } = renderCombobox();
+    await fireEvent.focus(input);
+    await press(input, "Enter");
     expect(onCommit).not.toHaveBeenCalled();
   });
 

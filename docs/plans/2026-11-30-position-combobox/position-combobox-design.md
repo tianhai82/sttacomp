@@ -71,9 +71,10 @@ selects emit today. The widget exposes the combobox accessibility contract.
 
 ### R2: Commit and revert semantics
 
-Enter commits the highlighted option (the highlight defaults to the first match), blur commits
-only an edited unique match and otherwise reverts, Esc reverts and closes, and a no-match query
-never changes the committed value.
+Enter commits the highlighted option (the highlight defaults to the first match) — and only on
+an edited picker, so a stray Enter on untouched focus never places a position (native-select
+parity); blur commits only an edited, non-empty unique match and otherwise reverts; Esc reverts
+and closes; and a no-match query never changes the committed value.
 
 **Acceptance criteria**
 - Given pool `[1, 8, 9, 12, 16]` and query `1` (matching 1, 12, 16), When ↓ ↓ highlights 16 and

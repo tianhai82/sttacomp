@@ -128,7 +128,7 @@ describe("GroupCard", () => {
         onUpdate,
       },
     });
-    const input = container.querySelectorAll("input[role='combobox']")[1];
+    const input = screen.getByRole("combobox", { name: "Group 2 runner-up position" });
     await fireEvent.focus(input);
     await fireEvent.input(input, { target: { value: "3" } });
     await fireEvent.keyDown(input, { key: "Enter" });
