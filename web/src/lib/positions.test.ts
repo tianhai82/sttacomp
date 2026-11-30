@@ -9,6 +9,7 @@ import {
   clearInvalidRunnerUps,
   untickEffect,
 } from "./positions";
+import { releaseOppositeHalfSlots } from "./drawScenarios";
 import type { Group, DrawPrepState } from "./types";
 
 function makeGroup(overrides?: Partial<Group>): Group {
@@ -33,6 +34,38 @@ function makeState(groups: Group[], round = 8): DrawPrepState {
     eventName: "",
   };
 }
+
+describe("deriveActivePositions delegation contract", () => {
+  const base16 = {
+    ...makeState([]),
+    round: 16,
+    baseWinnerPositions: [1, 16, 9, 8, 12, 5, 13, 4],
+    baseRunnerUpPositions: [11, 6, 14, 3, 10, 7, 15, 2],
+    baseByePositions: [] as number[],
+  };
+  const at = (position: number | null) => ({ winner: { na: "", name: "", position }, hasRunnerUp: false });
+
+  it("keeps group-iteration bye order even when halves interleave", () => {
+    const state = {
+      ...base16,
+      groups: [makeGroup(at(1)), makeGroup(at(16))], // top winner first, bottom winner second
+    };
+    const result = deriveActivePositions(state);
+    expect(result.byes).toEqual([15, 2]); // group order, not the primitive's per-half order [2, 15]
+    expect([...result.runnerups].sort((a, b) => a - b)).toEqual([3, 6, 7, 10, 11, 14]);
+  });
+
+  it("matches the shared primitive's released set, skipping unplaced winners", () => {
+    const state = {
+      ...base16,
+      groups: [makeGroup(at(16)), makeGroup(at(null)), makeGroup(at(8))],
+    };
+    const result = deriveActivePositions(state);
+    const primitive = releaseOppositeHalfSlots(base16.baseRunnerUpPositions, 16, 1, 1);
+    expect(new Set(result.byes)).toEqual(new Set(primitive.released));
+    expect(new Set(result.runnerups)).toEqual(new Set(primitive.runnerups));
+  });
+});
 
 describe("deriveActivePositions", () => {
   it("returns base positions when no groups are missing runner-ups", () => {

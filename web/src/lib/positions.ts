@@ -1,5 +1,6 @@
 // web/src/lib/positions.ts
 import type { Group, DrawPrepState } from "./types";
+import { releaseOppositeHalfSlots } from "./drawScenarios";
 
 export interface ActivePositions {
   winners: number[];
@@ -11,35 +12,45 @@ export interface ActivePositions {
  * Derives active (effective) positions from a DrawPrepState.
  *
  * For each group where hasRunnerUp === false AND winner.position !== null,
- * the highest-index runner-up in the opposite half is removed from runner-ups
+ * the last remaining runner-up in the opposite half is removed from runner-ups
  * and added to byes. Groups are processed in order.
+ *
+ * The release counts are computed per half and delegated to the shared
+ * primitive in drawScenarios.ts (the same rule the 'Draw Positions' tab's
+ * scenarios use); the released slots are then re-emitted in group order so
+ * the resulting arrays are byte-identical to the previous group-loop.
  */
 export function deriveActivePositions(state: DrawPrepState): ActivePositions {
-  const runnerups = [...state.baseRunnerUpPositions];
+  const placedUnticked = state.groups.filter(
+    (group) => !group.hasRunnerUp && group.winner.position !== null
+  );
+  // A winner in the bottom half releases from the top sublist, and vice versa
+  const topReleases = placedUnticked.filter((g) => g.winner.position! > state.round / 2).length;
+  const bottomReleases = placedUnticked.length - topReleases;
+  const { releasedTop, releasedBottom, released: releasedList } = releaseOppositeHalfSlots(
+    state.baseRunnerUpPositions,
+    state.round,
+    topReleases,
+    bottomReleases
+  );
+  const released = new Set(releasedList);
+
   const byes = [...state.baseByePositions];
-  const removed = new Set<number>();
-
-  for (const group of state.groups) {
-    if (group.hasRunnerUp || group.winner.position === null) continue;
-
-    const winnerPos = group.winner.position;
-
-    // Find runner-up candidates in the opposite half, excluding already removed
-    const candidates = runnerups.filter(
-      (p) => !removed.has(p) && isInOppositeHalf(p, winnerPos, state.round)
-    );
-
-    if (candidates.length === 0) continue;
-
-    // Remove the highest-index candidate (last in original API order)
-    const toRemove = candidates[candidates.length - 1];
-    removed.add(toRemove);
-    byes.push(toRemove);
+  let topIndex = 0;
+  let bottomIndex = 0;
+  for (const group of placedUnticked) {
+    const winnerPos = group.winner.position!;
+    if (winnerPos > state.round / 2) {
+      // Releases from the top half: take the next slot in its release sequence
+      if (topIndex < releasedTop.length) byes.push(releasedTop[topIndex++]);
+    } else {
+      if (bottomIndex < releasedBottom.length) byes.push(releasedBottom[bottomIndex++]);
+    }
   }
 
   return {
     winners: [...state.baseWinnerPositions],
-    runnerups: runnerups.filter((p) => !removed.has(p)),
+    runnerups: state.baseRunnerUpPositions.filter((p) => !released.has(p)),
     byes,
   };
 }
