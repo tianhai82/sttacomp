@@ -20,3 +20,7 @@ Retire rules that no longer apply during finalizing.
 - happy-dom does not flip a checkbox on a fired click — set `box.checked` to the post-click value before firing the change event, or the handler reads the wrong state.
 - happy-dom does forward clicks on a label's contents to its input — clicking the words inside a label exercises the native label→input path in component tests.
 - Anchor component-test DOM lookups structurally (`closest` to a stable class) rather than walking to `parentElement` — a wrapper added around a heading silently changes what the walk returns.
+- Svelte 5 `$props.id()` must sit in its own declaration (`const uid = $props.id();`) — embedding it in a template literal or expression fails with a placement error.
+- Import `cleanup` from `@testing-library/svelte`, never from `vitest` (vitest has no such export); and call `rerender({...})` — the `rerender({ props: {...} })` form is deprecated.
+- When a page persists via a debounced autosave or on unmount, assert persisted state only after `cleanup()` — a read right after the action races the save.
+- Date-boundary tests: don't compute `Date.now() - X` in the fixture and compare against a fresh cutoff inside the unit under test — the real clock ticks between the two and flips the boundary. Freeze time or derive both sides from one timestamp.

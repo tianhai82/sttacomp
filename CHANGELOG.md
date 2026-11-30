@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-30 — Typable position picker
+
+- Both position pickers on a group card are now typable: focus shows every available position, typing digits filters by prefix, Enter places the highlighted position — no more scrolling long number lists (v2.2.0)
+- Arrow keys move the highlight, Esc reverts, blur keeps the committed value unless the typed number matches exactly one open position
+- A × beside a placed position clears it, same as the old empty option; positions already taken by another group can never be picked
+- Runner-up picker stays disabled until its group's winner is placed; fully keyboard-accessible (ARIA combobox) and touch-friendly (numeric keypad, large tap targets)
+- Export format and payload behavior unchanged — all placement/clear outcomes identical to the previous selects
+
 ## 2026-11-30 — Guarded "Has runner-up" toggle
 
 - Unticking a group no longer deletes its runner-up: NA and name are kept and only the position is released; ticking the group again restores the row (v2.1.0)
