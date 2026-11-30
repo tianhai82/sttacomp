@@ -104,8 +104,8 @@
     });
   }
 
-  // One line per alternate scenario: only the bye numbers that swap (the
-  // runner-up slots swap with them), so the referee never re-reads the sheet.
+  // One line per alternate scenario, phrased as the referee's card workflow:
+  // discard those runner-up cards, take those bye-pool cards into the draw.
   let noteLines = $derived.by(() => {
     const def = scenarios[defaultIdx];
     if (!def) return [];
@@ -114,9 +114,9 @@
       .map((s) => {
         const added = s.byes.filter((b) => !def.byes.includes(b)).sort(numberOrder);
         const removed = def.byes.filter((b) => !s.byes.includes(b)).sort(numberOrder);
-        const noun = added.length === 1 ? "bye" : "byes";
-        const verb = added.length === 1 ? "replaces" : "replace";
-        return `${scenarioLabel(s, missingCount)}: ${noun} ${added.join(" and ")} ${verb} ${removed.join(" and ")}`;
+        const ruCard = `runner-up card${added.length === 1 ? "" : "s"} ${added.join(" and ")}`;
+        const byeCard = `bye card${removed.length === 1 ? "" : "s"} ${removed.join(" and ")} go${removed.length === 1 ? "es" : ""}`;
+        return `${scenarioLabel(s, missingCount)}: discard ${ruCard} — ${byeCard} into the runner-up draw`;
       });
   });
 </script>

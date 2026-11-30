@@ -2,10 +2,11 @@
 
 Base: 6f91451f4ce9e9c1d075f5df3ecc6aea054e51e0
 
-Head: c521ac48f7b41e128738e4b6353d352ca8041a87
+Head: fc918f5c844e9f500be2f82c84c52d398975cf35
 
 ## Commits
 
+fc918f5 feat: differences note and even-split advice replace the scenario selector
 c521ac4 docs: record input-guard deviation and refresh digest for parallel review
 00a0b10 review: apply parallel-review findings (single half-boundary, DrawResult base, input guard, test gaps)
 4832601 review: drop dead void-round statement; cover the >4-scenario dropdown
@@ -19,16 +20,16 @@ e4512f7 feat: shared opposite-half runner-up release primitive
 
 ## Changed files
 
- .../2026-11-30-bye-variants/bye-variants-design.md |   2 +-
- .../bye-variants-progress.md                       |  67 ++++---
- web/src/lib/consistency.feature.test.ts            | 155 ++++++++++++++++
- web/src/lib/drawScenarios.test.ts                  | 153 ++++++++++++++++
- web/src/lib/drawScenarios.ts                       | 131 ++++++++++++++
+ .../2026-11-30-bye-variants/bye-variants-design.md |  18 +--
+ .../bye-variants-progress.md                       |  67 +++++---
+ web/src/lib/consistency.feature.test.ts            | 155 ++++++++++++++++++
+ web/src/lib/drawScenarios.test.ts                  | 153 ++++++++++++++++++
+ web/src/lib/drawScenarios.ts                       | 131 ++++++++++++++++
  web/src/lib/positions.test.ts                      |  33 ++++
  web/src/lib/positions.ts                           |  60 ++++---
- web/src/pages/Draw.feature.test.ts                 | 199 +++++++++++++++++++++
- web/src/pages/Draw.svelte                          | 112 +++++++++---
- 9 files changed, 845 insertions(+), 67 deletions(-)
+ web/src/pages/Draw.feature.test.ts                 | 174 +++++++++++++++++++++
+ web/src/pages/Draw.svelte                          | 106 ++++++++++---
+ 9 files changed, 822 insertions(+), 75 deletions(-)
 
 ## Acceptance criteria (verbatim from the design doc)
 
@@ -78,15 +79,15 @@ e4512f7 feat: shared opposite-half runner-up release primitive
 ### Checkpoints: none
 ### Review: skip
 
-### R5: Draw Positions renders scenarios
-In `web/src/pages/Draw.svelte`, for `0 < runner-ups < winners`, the tab calculates the balanced base with the same `calculateDraws({ winners, runnerups: winners })` call Do Draw uses, builds the scenarios, shows the scenario selector (segmented buttons, compact dropdown when more than four), and renders the Winners / Runner-Ups / Byes sections and the bracket preview from the selected scenario. For `runner-ups = winners` or `runner-ups = 0` the page behaves exactly as today.
+### R5: Draw Positions renders the default sheet with a differences note
+In `web/src/pages/Draw.svelte`, for `0 < runner-ups < winners`, the tab calculates the balanced base with the same `calculateDraws({ winners, runnerups: winners })` call Do Draw uses, builds the scenarios, renders the **default (most even) scenario** as the sheet — Winners / Runner-Ups / Byes sections and the bracket preview — and shows a differences note in place of any selector: one line per alternate scenario naming only the bye numbers that replace the default's (the runner-up slots swap with them), plus an advice line when the missing count is even ("draw the winners without a runner-up to different halves"). For `runner-ups = winners` or `runner-ups = 0` the page behaves exactly as today.
 
 **Acceptance criteria**
-- Given winners = 8 and runner-ups = 7, When the calculation runs, Then the selector shows two labeled options with the lower-half scenario selected by default, the Byes section shows position 2, and the Runner-Ups section omits it.
-- Given the same calculation with the upper-half scenario selected, When the selection changes, Then the Byes section shows position 15 (in place of the lower-half scenario's position 2), the Runner-Ups section omits 15, and the bracket preview re-renders with the selected scenario's slots.
-- Given winners = 8 and runner-ups = 6, When the calculation runs, Then three selector options render with the h=1 (most even) scenario selected and its lists shown.
-- Given runner-ups equal to winners or zero, When the calculation runs, Then no selector renders and the section content matches the pre-change rendering for the same inputs.
-- Given the page at mobile width, When scenarios render, Then the selector wraps within the existing single-column layout without horizontal overflow.
+- Given winners = 8 and runner-ups = 7, When the calculation runs, Then the Byes section shows position 2 and the Runner-Ups section omits it, the bracket preview marks position 2 as the bye, and the differences note reads "Winner without runner-up drawn to the upper half: bye 15 replaces 2".
+- Given winners = 8 and runner-ups = 6 (even missing count), When the calculation runs, Then the Byes section shows the default `[2, 15]` and the note carries the advice to draw the 2 winners without a runner-up to different halves plus one swap line per alternate scenario ("bye 7 replaces 15" and "bye 10 replaces 2").
+- Given an odd missing count (winners = 8, runner-ups = 3), When the calculation runs, Then the note lists one swap line per alternate scenario and carries no even-split advice line.
+- Given runner-ups equal to winners or zero, When the calculation runs, Then no note renders and the section content matches the pre-change rendering for the same inputs.
+- Given the page at mobile width, When the note renders, Then it stays within the existing single-column layout without horizontal overflow.
 
 ### Checkpoints: none
 ### Review: skip
@@ -165,9 +166,41 @@ Counts entered → `calculateDraws({ winners, runnerups: winners })` (same call 
 ## Diff
 
 diff --git a/docs/plans/2026-11-30-bye-variants/bye-variants-design.md b/docs/plans/2026-11-30-bye-variants/bye-variants-design.md
-index 74d586f..3f0c4b2 100644
+index 74d586f..4beb765 100644
 --- a/docs/plans/2026-11-30-bye-variants/bye-variants-design.md
 +++ b/docs/plans/2026-11-30-bye-variants/bye-variants-design.md
+@@ -7,7 +7,7 @@ When the 'Draw Positions' tab is given fewer runner-ups than winners, some group
+ **Key decisions**
+ - Scenario sheets are built from the balanced base (`winners + winners` runner-up slots) via the same `calculateDraws` call Do Draw makes, so sheet numbers always match Do Draw dropdown numbers — this is the feature's core acceptance requirement. `(rejected: keep today's count-based template as one display — sketch shows it produces layouts Do Draw can never reach, e.g. W=8 R=2, so it cannot stay)`
+ - One shared release primitive serves both tabs; Do Draw's `deriveActivePositions` delegates to it. `(rejected: two parallel implementations plus consistency tests only — the calculation methods must literally be the same code, per the human's requirement; tests alone allow drift)`
+-- Default selected scenario is the most even split (`h = ⌊k/2⌋`), which reproduces today's displayed sheet exactly for power-of-2 winner counts (verified for missing = 1..7 with 8 winners). Odd winner counts can differ — today's template fires the redraw path there, which per-half releases cannot always reach (e.g. 5 winners / 4 runner-ups: today's template equals the h=1 scenario, not the h=0 default; 6 winners / 5 runner-ups is reachable by no scenario) — those counts simply open on the most even split.
++- The sheet always shows the most even split (`h = ⌊k/2⌋`), which reproduces today's displayed sheet exactly for power-of-2 winner counts (verified for missing = 1..7 with 8 winners). Every alternate scenario appears only as a differences note — for one missing runner-up the variants swap exactly one bye number and one runner-up number (human amendment at ship checkpoint: show the differing numbers, never switch the whole sheet) — plus an advice line for even missing counts directing the referee to draw those winners to different halves. Odd winner counts can differ from today's template — today's fires the redraw path there, which per-half releases cannot always reach (e.g. 5 winners / 4 runner-ups: today's template equals the h=1 scenario, not the h=0 default; 6 winners / 5 runner-ups is reachable by no scenario) — those counts simply open on the most even split.
+ - `draw.ts` placement stays untouched — the balanced base sidesteps the odd-count imbalance found in the current template. `(rejected: repositioning extra byes inside getWinnersRunnerupsAndByes — unnecessary under the scenario model and it changes sheets the scenario model replaces anyway)`
+ - `R = winners` and `R = 0` keep today's exact code path (no selector, no round change).
+ 
+@@ -68,15 +68,15 @@ When the 'Draw Positions' tab is given fewer runner-ups than winners, some group
+ ### Checkpoints: none
+ ### Review: skip
+ 
+-### R5: Draw Positions renders scenarios
+-In `web/src/pages/Draw.svelte`, for `0 < runner-ups < winners`, the tab calculates the balanced base with the same `calculateDraws({ winners, runnerups: winners })` call Do Draw uses, builds the scenarios, shows the scenario selector (segmented buttons, compact dropdown when more than four), and renders the Winners / Runner-Ups / Byes sections and the bracket preview from the selected scenario. For `runner-ups = winners` or `runner-ups = 0` the page behaves exactly as today.
++### R5: Draw Positions renders the default sheet with a differences note
++In `web/src/pages/Draw.svelte`, for `0 < runner-ups < winners`, the tab calculates the balanced base with the same `calculateDraws({ winners, runnerups: winners })` call Do Draw uses, builds the scenarios, renders the **default (most even) scenario** as the sheet — Winners / Runner-Ups / Byes sections and the bracket preview — and shows a differences note in place of any selector: one line per alternate scenario naming only the bye numbers that replace the default's (the runner-up slots swap with them), plus an advice line when the missing count is even ("draw the winners without a runner-up to different halves"). For `runner-ups = winners` or `runner-ups = 0` the page behaves exactly as today.
+ 
+ **Acceptance criteria**
+-- Given winners = 8 and runner-ups = 7, When the calculation runs, Then the selector shows two labeled options with the lower-half scenario selected by default, the Byes section shows position 2, and the Runner-Ups section omits it.
+-- Given the same calculation with the upper-half scenario selected, When the selection changes, Then the Byes section shows position 15 (in place of the lower-half scenario's position 2), the Runner-Ups section omits 15, and the bracket preview re-renders with the selected scenario's slots.
+-- Given winners = 8 and runner-ups = 6, When the calculation runs, Then three selector options render with the h=1 (most even) scenario selected and its lists shown.
+-- Given runner-ups equal to winners or zero, When the calculation runs, Then no selector renders and the section content matches the pre-change rendering for the same inputs.
+-- Given the page at mobile width, When scenarios render, Then the selector wraps within the existing single-column layout without horizontal overflow.
++- Given winners = 8 and runner-ups = 7, When the calculation runs, Then the Byes section shows position 2 and the Runner-Ups section omits it, the bracket preview marks position 2 as the bye, and the differences note reads "Winner without runner-up drawn to the upper half: bye 15 replaces 2".
++- Given winners = 8 and runner-ups = 6 (even missing count), When the calculation runs, Then the Byes section shows the default `[2, 15]` and the note carries the advice to draw the 2 winners without a runner-up to different halves plus one swap line per alternate scenario ("bye 7 replaces 15" and "bye 10 replaces 2").
++- Given an odd missing count (winners = 8, runner-ups = 3), When the calculation runs, Then the note lists one swap line per alternate scenario and carries no even-split advice line.
++- Given runner-ups equal to winners or zero, When the calculation runs, Then no note renders and the section content matches the pre-change rendering for the same inputs.
++- Given the page at mobile width, When the note renders, Then it stays within the existing single-column layout without horizontal overflow.
+ 
+ ### Checkpoints: none
+ ### Review: skip
 @@ -125,4 +125,4 @@ Counts entered → `calculateDraws({ winners, runnerups: winners })` (same call
  - Given counts where runner-ups equal winners or are zero, When the calculation runs, Then the sheet is byte-for-byte the layout produced before this change.
  - Given the full existing suite plus the new unit, consistency, and component tests, When everything runs, Then all pass, including the untouched DrawPrep suite proving the R2 refactor changed no behavior.
@@ -175,7 +208,7 @@ index 74d586f..3f0c4b2 100644
 -### Feature review: auto
 +### Feature review: parallel
 diff --git a/docs/plans/2026-11-30-bye-variants/bye-variants-progress.md b/docs/plans/2026-11-30-bye-variants/bye-variants-progress.md
-index 7990ac8..a8cb462 100644
+index 7990ac8..7a57fe1 100644
 --- a/docs/plans/2026-11-30-bye-variants/bye-variants-progress.md
 +++ b/docs/plans/2026-11-30-bye-variants/bye-variants-progress.md
 @@ -8,46 +8,73 @@ Setup: n/a
@@ -244,17 +277,17 @@ index 7990ac8..a8cb462 100644
 +
  ### Flow
 -- **Spine** — `<entry point> -> [R1] <step> -> [R2] <step> -> <outcome>`
-+- **Spine** — `Draw.svelte calculate() -> [R5] calculateDraws({winners, runnerups: winners}) -> [R3] buildDrawScenarios -> [R4] defaultScenarioIndex -> renderSheet -> Winners/Runner-Ups/Byes sections + SplitDraw preview`
++- **Spine** — `Draw.svelte calculate() -> [R5] calculateDraws({winners, runnerups: winners}) -> [R3] buildDrawScenarios -> [R4] defaultScenarioIndex -> renderSheet (default scenario) -> Winners/Runner-Ups/Byes sections + SplitDraw preview + noteLines`
  - **Branches**
 -  - `<condition> -> <outcome>` [R2]
 -  - `<changed behavior> — was: <previous behavior>`
 -- **Side effects** — reads: `<what>` · writes: `<what>`
-+  - `runnerups === winners or runnerups === 0` -> legacy template path, no selector — was: always the single count-based template [R5]
++  - `runnerups === winners or runnerups === 0` -> legacy template path, no note — was: always the single count-based template [R5]
 +  - `scenario path with fractional or >128 counts` -> error banner, no sheet — was: no input validation on this page [R5]
-+  - `scenarios > 4` -> compact dropdown; otherwise segmented buttons with aria-pressed [R5]
++  - `even missing count (>=2)` -> advice line: draw those winners to different halves [R5]
++  - `each alternate scenario` -> note line naming only the swapped bye numbers (runner-up slots swap with them) — was: full-scenario selector switching the whole sheet [R5]
 +  - `group.hasRunnerUp === false && winner placed` -> releases one opposite-half slot per half-count via the shared primitive, re-emitted in group order — was: per-group candidate scan inside deriveActivePositions [R2]
 +  - `release counts exceed a half's capacity` -> clamped, never null/duplicate slots [R1]
-+  - `stale selector index after recalculating` -> calculate() rebuilds scenarios and resets to the default [R5]
  ### Gotchas
 -- <one real risk per bullet>
 +- Odd winner counts: the old count-based template fired a redraw that scenario releases cannot always reach — (6 winners, 5 runner-ups) is reachable by no scenario and (5,4) opens on a different-but-legal layout than before; sheets change for those counts by design (verified by sketch + consistency suite).
@@ -874,10 +907,10 @@ index bca28a5..497e41b 100644
  /**
 diff --git a/web/src/pages/Draw.feature.test.ts b/web/src/pages/Draw.feature.test.ts
 new file mode 100644
-index 0000000..4cb56ea
+index 0000000..c5f3c91
 --- /dev/null
 +++ b/web/src/pages/Draw.feature.test.ts
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,174 @@
 +import "@testing-library/jest-dom/vitest";
 +import { describe, it, expect, afterEach } from "vitest";
 +import { render, fireEvent, cleanup, screen } from "@testing-library/svelte";
@@ -917,22 +950,11 @@ index 0000000..4cb56ea
 +  );
 +}
 +
-+function scenarioButtons(): HTMLButtonElement[] {
++function scenarioNoteLines(): string[] {
 +  return screen
-+    .getAllByRole("button")
-+    .filter((b) => /without runner-up/i.test(b.textContent ?? "")) as HTMLButtonElement[];
-+}
-+
-+function pressedScenario(): string {
-+  const pressed = scenarioButtons().filter((b) => b.getAttribute("aria-pressed") === "true");
-+  if (pressed.length !== 1) throw new Error(`expected exactly one pressed scenario, got ${pressed.length}`);
-+  return pressed[0].textContent!.trim();
-+}
-+
-+async function selectScenario(labelPart: RegExp) {
-+  const target = scenarioButtons().find((b) => labelPart.test(b.textContent ?? ""));
-+  if (!target) throw new Error(`no scenario button matches ${labelPart}`);
-+  await fireEvent.click(target);
++    .queryAllByText(/without runner-up/)
++    .filter((el) => el.textContent!.includes("replace"))
++    .map((el) => el.textContent!.trim());
 +}
 +
 +// Cross-tab helper: a real Do Draw state (8 groups, one unticked, seated)
@@ -959,12 +981,8 @@ index 0000000..4cb56ea
 +// Feature acceptance -------------------------------------------------------
 +
 +describe("Draw Positions scenario sheets (feature)", () => {
-+  it("8 winners / 7 runner-ups: two scenarios, lower-half default with bye 2, matching Do Draw's dropdown", async () => {
++  it("8 winners / 7 runner-ups: default sheet (bye 2) with a swap note, matching Do Draw's dropdown", async () => {
 +    await calculateSheet("8", "7");
-+
-+    const buttons = scenarioButtons();
-+    expect(buttons).toHaveLength(2);
-+    expect(pressedScenario()).toMatch(/lower half/i);
 +
 +    const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
 +    expect(byes).toEqual([2]);
@@ -972,42 +990,44 @@ index 0000000..4cb56ea
 +    expect(rus).not.toContain(2);
 +    expect(rus).toHaveLength(7);
 +
++    // The bracket preview marks the default scenario's bye
++    const byePositions = Array.from(document.body.querySelectorAll("span"))
++      .filter((s) => s.nextElementSibling?.textContent === "BYE")
++      .map((s) => Number(s.textContent));
++    expect(byePositions).toEqual([2]);
++
++    // Differences note: the upper-half variant swaps exactly one bye and one RU slot
++    expect(scenarioNoteLines()).toEqual([
++      "Winner without runner-up drawn to the upper half: bye 15 replaces 2",
++    ]);
++    expect(screen.queryByText(/different halves/)).toBeNull(); // odd missing count: no advice
++
 +    // Cross-tab: Do Draw with the runner-up-less group seated bottom (slot 16)
 +    // derives the same active runner-up numbers the default scenario shows.
 +    const doDrawRus = doDrawActiveRunnerUps(16);
 +    expect([...doDrawRus].sort((a, b) => a - b)).toEqual(rus);
 +  });
 +
-+  it("switching to the upper-half scenario moves the bye from 2 to 15 and re-renders the sheet", async () => {
-+    await calculateSheet("8", "7");
-+    await selectScenario(/upper half/i);
++  it("8 winners / 6 runner-ups (even missing): advice to split across halves plus swap lines", async () => {
++    await calculateSheet("8", "6");
 +
-+    expect(pressedScenario()).toMatch(/upper half/i);
-+    const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
-+    expect(byes).toEqual([15]);
-+    const rus = positionsIn(sectionCard(document.body, "Runner-Ups' Positions"));
-+    expect(rus).not.toContain(15);
-+    expect(rus).toHaveLength(7);
-+
-+    // The bracket preview re-renders with the selected scenario's slots:
-+    // SplitDraw strips the "pos: " prefix, so read pos spans paired with BYE labels
-+    const byePositions = Array.from(document.body.querySelectorAll("span"))
-+      .filter((s) => s.nextElementSibling?.textContent === "BYE")
-+      .map((s) => Number(s.textContent));
-+    expect(byePositions).toContain(15);
-+    expect(byePositions).not.toContain(2);
-+
-+    const doDrawRus = doDrawActiveRunnerUps(1); // runner-up-less winner seated top
-+    expect([...doDrawRus].sort((a, b) => a - b)).toEqual(rus);
++    expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([2, 15]);
++    expect(screen.getByText(/Draw the 2 winners without a runner-up to different halves/)).toBeInTheDocument();
++    expect(screen.getByText(/2 in the upper and 1 in the lower|1 in the upper and 1 in the lower/)).toBeInTheDocument();
++    expect(scenarioNoteLines()).toEqual([
++      "0 of 2 winners without runner-up in the upper half: bye 7 replaces 15",
++      "2 of 2 winners without runner-up in the upper half: bye 10 replaces 2",
++    ]);
 +  });
 +
-+  it("8 winners / 3 runner-ups (5 missing, the <=4 button boundary): four scenarios, most even default", async () => {
++  it("8 winners / 3 runner-ups (odd missing): swap lines only, no even-split advice", async () => {
 +    await calculateSheet("8", "3");
-+    expect(scenarioButtons()).toHaveLength(4);
-+    expect(screen.queryByRole("combobox")).toBeNull();
-+    expect(pressedScenario()).toMatch(/2 of 5/);
-+    const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
-+    expect(byes).toEqual([2, 3, 7, 10, 15]);
++
++    expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([2, 3, 7, 10, 15]);
++    expect(screen.queryByText(/different halves/)).toBeNull();
++    const lines = scenarioNoteLines();
++    expect(lines).toHaveLength(3);
++    expect(lines[2]).toBe("4 of 5 winners without runner-up in the upper half: byes 11 and 14 replace 3 and 7");
 +  });
 +
 +  it("unbounded or fractional counts on the scenario path show the input error, not a sheet", async () => {
@@ -1017,49 +1037,37 @@ index 0000000..4cb56ea
 +      fireEvent.input(screen.getByLabelText("Total no. of runner-ups"), { target: { value: runnerups } });
 +      fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
 +      await screen.findByText(/whole numbers/i);
-+      expect(scenarioButtons()).toHaveLength(0);
++      expect(scenarioNoteLines()).toHaveLength(0);
 +      cleanup();
 +    }
 +    await expectInputError("100000", "50000");
 +    await expectInputError("3.5", "1");
 +  });
 +
-+  it("8 winners / 6 runner-ups: three scenarios, most even split selected by default", async () => {
-+    await calculateSheet("8", "6");
++  it("8 winners / 4 runner-ups (even missing): advice line and swap lines, sheet stays on the default", async () => {
++    await calculateSheet("8", "4");
 +
-+    const buttons = scenarioButtons();
-+    expect(buttons).toHaveLength(3);
-+    expect(pressedScenario()).toMatch(/1 of 2/);
-+
-+    const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
-+    expect(byes).toEqual([2, 15]);
++    expect(screen.getByText(/Draw the 4 winners without a runner-up to different halves/)).toBeInTheDocument();
++    expect(screen.getByText(/2 in the upper and 2 in the lower half/)).toBeInTheDocument();
++    const lines = scenarioNoteLines();
++    expect(lines).toHaveLength(4);
++    expect(lines[1]).toBe("1 of 4 winners without runner-up in the upper half: bye 3 replaces 10");
++    expect(lines[3]).toBe("4 of 4 winners without runner-up in the upper half: byes 11 and 14 replace 2 and 7");
++    // the sheet itself keeps the default (h=2) lists
++    expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([2, 7, 10, 15]);
 +  });
 +
-+  it("runner-ups equal to winners, or zero: legacy sheet with no selector", async () => {
++  it("runner-ups equal to winners, or zero: legacy sheet with no note", async () => {
 +    await calculateSheet("8", "8");
-+    expect(scenarioButtons()).toHaveLength(0);
++    expect(scenarioNoteLines()).toHaveLength(0);
++    expect(screen.queryByText(/replaces/)).toBeNull();
 +    expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([]);
 +    expect(positionsIn(sectionCard(document.body, "Runner-Ups' Positions"))).toEqual([2, 3, 6, 7, 10, 11, 14, 15]);
 +    cleanup();
 +
 +    await calculateSheet("8", "0");
-+    expect(scenarioButtons()).toHaveLength(0);
 +    expect(screen.queryByText("Runner-Ups' Positions")).toBeNull();
 +    expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([]);
-+  });
-+
-+  it("8 winners / 4 runner-ups: five scenarios collapse into the compact dropdown, default preselected", async () => {
-+    await calculateSheet("8", "4");
-+    expect(scenarioButtons()).toHaveLength(0); // more than four → dropdown, not buttons
-+
-+    const select = screen.getByRole("combobox") as HTMLSelectElement;
-+    expect(select.options).toHaveLength(5);
-+    expect(Number(select.value)).toBe(2); // default: most even split (h=2)
-+
-+    select.value = "4";
-+    await fireEvent.change(select);
-+    const byes = positionsIn(sectionCard(document.body, "Byes' Positions"));
-+    expect(byes).toEqual([10, 11, 14, 15]);
 +  });
 +
 +  it("every scenario's lists partition the round together with the winners", async () => {
@@ -1078,7 +1086,7 @@ index 0000000..4cb56ea
 +  });
 +});
 diff --git a/web/src/pages/Draw.svelte b/web/src/pages/Draw.svelte
-index a658f80..4077d8d 100644
+index a658f80..8242968 100644
 --- a/web/src/pages/Draw.svelte
 +++ b/web/src/pages/Draw.svelte
 @@ -2,6 +2,7 @@
@@ -1089,21 +1097,22 @@ index a658f80..4077d8d 100644
  
    let winners = $state(20);
    let runnerups = $state(20);
-@@ -18,6 +19,13 @@
+@@ -18,6 +19,14 @@
    let runnerUpsPositions = $state([]);
    let byesPositions = $state([]);
  
 +  // Scenario sheets: when some groups have no runner-up, the bye layout depends
-+  // on which half those groups' winners are drawn to — present every variant.
++  // on which half those groups' winners are drawn to — show the default (most
++  // even) split as the sheet and note what swaps in each alternate scenario.
 +  let scenarios = $state([]);
-+  let selectedScenario = $state(0);
++  let defaultIdx = $state(0);
 +  let missingCount = $state(0);
 +  let winnerSlots = $state([]);
 +
    let winnersGrpsOf4 = $derived(groupInto4s(winnersPositionDisplay));
    let runnerUpsGrpsOf4 = $derived(groupInto4s(runnerUpsPositions));
    let byesGrpsOf4 = $derived(groupInto4s(byesPositions));
-@@ -36,6 +44,31 @@
+@@ -36,6 +45,31 @@
      if (n <= 2) return String(n);
      return "=" + (Math.pow(2, Math.floor(Math.log2(n - 1))) + 1);
    }
@@ -1135,7 +1144,7 @@ index a658f80..4077d8d 100644
    let calculatePromise = $state();
    function calculate() {
      players = [];
-@@ -43,31 +76,39 @@
+@@ -43,31 +77,48 @@
      runnerUpsPositions = [];
      byesPositions = [];
      round = 0;
@@ -1160,8 +1169,8 @@ index a658f80..4077d8d 100644
 +      missingCount = missing;
 +      if (wantsScenarios) {
 +        scenarios = buildDrawScenarios(data, missing);
-+        selectedScenario = defaultScenarioIndex(scenarios, missing);
-+        const chosen = scenarios[selectedScenario];
++        defaultIdx = defaultScenarioIndex(scenarios, missing);
++        const chosen = scenarios[defaultIdx];
 +        renderSheet(winnerSlots, chosen.runnerups, chosen.byes);
 +      } else {
 +        renderSheet(data.winners, data.runnerups, data.byes);
@@ -1187,46 +1196,39 @@ index a658f80..4077d8d 100644
      });
    }
 +
-+  function switchScenario(idx) {
-+    const chosen = scenarios[idx];
-+    if (!chosen) return;
-+    selectedScenario = idx;
-+    renderSheet(winnerSlots, chosen.runnerups, chosen.byes);
-+  }
++  // One line per alternate scenario: only the bye numbers that swap (the
++  // runner-up slots swap with them), so the referee never re-reads the sheet.
++  let noteLines = $derived.by(() => {
++    const def = scenarios[defaultIdx];
++    if (!def) return [];
++    return scenarios
++      .filter((s) => s !== def)
++      .map((s) => {
++        const added = s.byes.filter((b) => !def.byes.includes(b)).sort(numberOrder);
++        const removed = def.byes.filter((b) => !s.byes.includes(b)).sort(numberOrder);
++        const noun = added.length === 1 ? "bye" : "byes";
++        const verb = added.length === 1 ? "replaces" : "replace";
++        return `${scenarioLabel(s, missingCount)}: ${noun} ${added.join(" and ")} ${verb} ${removed.join(" and ")}`;
++      });
++  });
  </script>
  
  <div class="container mx-auto pt-3 px-3 flex flex-col">
-@@ -100,6 +141,35 @@
+@@ -100,6 +151,19 @@
    <div class="flex justify-end mr-2 mt-2">
      <Btn cls="bg-red-500 text-white" onclick={calculate}>Calculate</Btn>
    </div>
 +  {#if scenarios.length > 1}
-+    <div class="mx-2 mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Bye layout scenario">
-+      {#if scenarios.length <= 4}
-+        {#each scenarios as s, i}
-+          <button
-+            type="button"
-+            class="border rounded px-3 py-1 text-sm {i === selectedScenario
-+              ? 'border-red-500 bg-red-50 text-red-700 font-medium'
-+              : 'border-gray-300 text-gray-600'}"
-+            aria-pressed={i === selectedScenario ? 'true' : 'false'}
-+            onclick={() => switchScenario(i)}
-+          >
-+            {scenarioLabel(s, missingCount)}
-+          </button>
-+        {/each}
-+      {:else}
-+        <select
-+          class="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:border-red-500"
-+          aria-label="Bye layout scenario"
-+          value={String(selectedScenario)}
-+          onchange={(e) => switchScenario(Number(e.target.value))}
-+        >
-+          {#each scenarios as s, i}
-+            <option value={String(i)}>{scenarioLabel(s, missingCount)}</option>
-+          {/each}
-+        </select>
++    <div class="mx-2 mt-2 rounded border border-yellow-300 bg-yellow-50 px-3 py-2 text-sm text-gray-700">
++      {#if missingCount >= 2 && missingCount % 2 === 0}
++        <p class="font-medium">
++          Draw the {missingCount} winners without a runner-up to different halves — {missingCount / 2} in the
++          upper and {missingCount / 2} in the lower half.
++        </p>
 +      {/if}
++      {#each noteLines as line}
++        <p>{line}</p>
++      {/each}
 +    </div>
 +  {/if}
    {#await calculatePromise}
