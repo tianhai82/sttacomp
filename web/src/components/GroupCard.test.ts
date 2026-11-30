@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import GroupCard from "./GroupCard.svelte";
 
@@ -142,6 +142,133 @@ describe("GroupCard", () => {
       field: "hasRunnerUp",
       value: true,
       runnerUp: { na: "", name: "", position: null },
+    });
+  });
+
+  describe("untick asks first", () => {
+    beforeEach(() => {
+      vi.stubGlobal("confirm", vi.fn(() => false));
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const namedGroup = makeGroup({
+      winner: { na: "", name: "", position: 1 },
+      runnerUp: { na: "MAS", name: "Ali", position: null },
+    });
+
+    function renderCard(props = {}) {
+      const onUpdate = vi.fn();
+      const rendered = render(GroupCard, {
+        props: {
+          group: namedGroup,
+          groupIndex: 3,
+          availableWinnerPositions: [],
+          availableRunnerUpPositions: [],
+          onUpdate,
+          ...props,
+        },
+      });
+      return { onUpdate, ...rendered };
+    }
+
+    async function untick(container: HTMLElement) {
+      const box = container.querySelector("input[type='checkbox']")!;
+      box.checked = false; // the browser flips the box before the handler runs
+      await fireEvent.change(box);
+      return box as HTMLInputElement;
+    }
+
+    it("asks before an untick that affects something and dispatches on OK", async () => {
+      vi.mocked(confirm).mockReturnValue(true);
+      const { container, onUpdate } = renderCard({
+        untickEffect: { recordHasDetails: true, clearsRunnerUpOf: [1] },
+      });
+      await untick(container);
+      expect(confirm).toHaveBeenCalledWith(
+        "Remove the runner-up of Group 3 from the draw? Their name is kept in case you tick this again. Their position will be cleared. This will also clear the drawn runner-up position of Group 2."
+      );
+      expect(onUpdate).toHaveBeenCalledWith({
+        groupIndex: 2,
+        field: "hasRunnerUp",
+        value: false,
+      });
+    });
+
+    it("lists every other group the untick would clear", async () => {
+      vi.mocked(confirm).mockReturnValue(true);
+      const { container, onUpdate } = renderCard({
+        untickEffect: { recordHasDetails: true, clearsRunnerUpOf: [1, 4] },
+      });
+      await untick(container);
+      expect(confirm).toHaveBeenCalledWith(
+        "Remove the runner-up of Group 3 from the draw? Their name is kept in case you tick this again. Their position will be cleared. This will also clear the drawn runner-up positions of Groups 2 and 5."
+      );
+      expect(onUpdate).toHaveBeenCalled();
+    });
+
+    it("names only the other group when the own record was emptied", async () => {
+      vi.mocked(confirm).mockReturnValue(true);
+      const { container } = renderCard({
+        untickEffect: { recordHasDetails: false, clearsRunnerUpOf: [1] },
+      });
+      await untick(container);
+      expect(confirm).toHaveBeenCalledWith(
+        "Remove the runner-up of Group 3 from the draw? This will also clear the drawn runner-up position of Group 2."
+      );
+    });
+
+    it("applies a harmless untick immediately without a dialog", async () => {
+      const { container, onUpdate } = renderCard({
+        untickEffect: { recordHasDetails: false, clearsRunnerUpOf: [] },
+      });
+      await untick(container);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(onUpdate).toHaveBeenCalledWith({
+        groupIndex: 2,
+        field: "hasRunnerUp",
+        value: false,
+      });
+    });
+
+    it("cancelling changes nothing and the box shows ticked again", async () => {
+      const { container, onUpdate } = renderCard({
+        untickEffect: { recordHasDetails: true, clearsRunnerUpOf: [1] },
+      });
+      const box = await untick(container);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(onUpdate).not.toHaveBeenCalled();
+      expect(box.checked).toBe(true);
+    });
+
+    it("ticking never asks, even when the effect names another group", async () => {
+      vi.mocked(confirm).mockReturnValue(false);
+      const { container, onUpdate } = renderCard({
+        group: namedGroup,
+        untickEffect: { recordHasDetails: true, clearsRunnerUpOf: [1] },
+      });
+      const box = container.querySelector("input[type='checkbox']")! as HTMLInputElement;
+      box.checked = true;
+      await fireEvent.change(box);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(onUpdate).toHaveBeenCalledWith({
+        groupIndex: 2,
+        field: "hasRunnerUp",
+        value: true,
+      });
+    });
+
+    it("a card without an untickEffect behaves as if nothing is affected", async () => {
+      const { container, onUpdate } = renderCard();
+      await untick(container);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(onUpdate).toHaveBeenCalledWith({
+        groupIndex: 2,
+        field: "hasRunnerUp",
+        value: false,
+      });
     });
   });
 });

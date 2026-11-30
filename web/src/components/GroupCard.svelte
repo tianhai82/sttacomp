@@ -4,6 +4,7 @@
     groupIndex = 1,
     availableWinnerPositions = [],
     availableRunnerUpPositions = [],
+    untickEffect = null,
     onUpdate,
   } = $props();
 
@@ -45,8 +46,35 @@
     dispatchRunnerUpUpdate("position", val === "" ? null : parseInt(val, 10));
   }
 
+  function untickMessage(effect) {
+    let msg = `Remove the runner-up of Group ${groupIndex} from the draw?`;
+    if (effect.recordHasDetails) {
+      msg += " Their name is kept in case you tick this again. Their position will be cleared.";
+    }
+    if (effect.clearsRunnerUpOf.length > 0) {
+      const nums = effect.clearsRunnerUpOf.map((i) => i + 1);
+      const list =
+        nums.length === 1
+          ? `Group ${nums[0]}`
+          : `Groups ${nums.slice(0, -1).join(", ")} and ${nums[nums.length - 1]}`;
+      const noun = nums.length === 1 ? "position" : "positions";
+      msg += ` This will also clear the drawn runner-up ${noun} of ${list}.`;
+    }
+    return msg;
+  }
+
   function toggleRunnerUp(e) {
     const hasRunnerUp = e.target.checked;
+    if (!hasRunnerUp) {
+      // A card without an answer behaves as if nothing is affected
+      const effect = untickEffect ?? { recordHasDetails: false, clearsRunnerUpOf: [] };
+      const affects = effect.recordHasDetails || effect.clearsRunnerUpOf.length > 0;
+      if (affects && !confirm(untickMessage(effect))) {
+        // Undo the native flip; the binding only re-applies when the flag changes
+        e.target.checked = true;
+        return;
+      }
+    }
     // Ticking keeps any runner-up record the group already holds; an empty
     // record is created only when there is none
     const extra =

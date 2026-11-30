@@ -5,7 +5,7 @@
   import DrawPrepChart from "../components/DrawPrepChart.svelte";
   import DrawPrepGroups from "../components/DrawPrepGroups.svelte";
   import DrawList from "../components/DrawList.svelte";
-  import { getOccupiedPositions, getAvailablePositions, deriveActivePositions, isInOppositeHalf, clearInvalidRunnerUps } from "../lib/positions";
+  import { getOccupiedPositions, getAvailablePositions, deriveActivePositions, isInOppositeHalf, clearInvalidRunnerUps, untickEffect } from "../lib/positions";
   import { save as storageSave, remove as storageRemove, loadAll, load as storageLoad, listAll } from "../lib/storage";
   import { formatExportFilename } from "../lib/exportFilename";
   import { resolveImport } from "../lib/importDraw";
@@ -32,6 +32,11 @@
 
   // Active positions (reactive) — accounts for groups without runner-ups
   let activePositions = $derived(state ? deriveActivePositions(state) : null);
+
+  // What unticking each group would affect, asked per card before it applies
+  let untickEffects = $derived(
+    state ? state.groups.map((_, i) => untickEffect(state, i)) : []
+  );
 
   // Available winner positions: base winners minus occupied
   let availableWinnerPositions = $derived(
@@ -326,6 +331,7 @@
             groups={state.groups}
             availableWinnerPositions={availableWinnerPositions}
             availableRunnerUpPositionsPerGroup={availableRunnerUpPositionsPerGroup}
+            {untickEffects}
             onChange={handleGroupsChange}
             onExport={exportDraw}
           />

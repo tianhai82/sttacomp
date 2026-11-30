@@ -7,6 +7,7 @@ import {
   isInOppositeHalf,
   findInvalidRunnerUpIndices,
   clearInvalidRunnerUps,
+  untickEffect,
 } from "./positions";
 import type { Group, DrawPrepState } from "./types";
 
@@ -399,5 +400,107 @@ describe("clearInvalidRunnerUps", () => {
 
     expect(cleared).toEqual([]);
     expect(updated).toEqual(groups);
+  });
+});
+
+describe("untickEffect", () => {
+  // The design's 5-group reference draw: round 16, winner slots 1, 8, 9, 12, 16;
+  // runner-up slots 4, 5, 6, 13, 14; byes 2, 3, 7, 10, 11, 15.
+  function refState(groups: Group[]): DrawPrepState {
+    return {
+      id: "ref",
+      createdAt: Date.now(),
+      numGroups: groups.length,
+      groups,
+      round: 16,
+      baseWinnerPositions: [1, 8, 9, 12, 16],
+      baseRunnerUpPositions: [4, 5, 6, 13, 14],
+      baseByePositions: [2, 3, 7, 10, 11, 15],
+      eventName: "",
+    };
+  }
+
+  function drawnGroups(
+    ruPositions: (number | null)[] = [13, 14, 5, 4, 6],
+    ruDetails: { na: string; name: string }[] | null = null
+  ): Group[] {
+    const winnerSlots = [1, 8, 9, 12, 16];
+    return winnerSlots.map((wPos, i) => {
+      const pos = ruPositions[i];
+      const detail = ruDetails ? ruDetails[i] : { na: "R", name: `Runner ${pos}` };
+      return {
+        winner: { na: "W", name: `Winner ${wPos}`, position: wPos },
+        hasRunnerUp: true,
+        runnerUp: { na: detail.na, name: detail.name, position: pos },
+      };
+    });
+  }
+
+  it("names the other group whose drawn position the untick clears", () => {
+    const state = refState(drawnGroups());
+    expect(untickEffect(state, 0)).toEqual({
+      recordHasDetails: true,
+      clearsRunnerUpOf: [1],
+    });
+  });
+
+  it("names no other group when the untick's own slot becomes the bye", () => {
+    const state = refState(drawnGroups());
+    expect(untickEffect(state, 1)).toEqual({
+      recordHasDetails: true,
+      clearsRunnerUpOf: [],
+    });
+  });
+
+  it("treats an emptied own record as having no details", () => {
+    const state = refState(
+      drawnGroups([null, 14, 5, 4, 6], [
+        { na: "", name: "" },
+        { na: "R", name: "Runner 14" },
+        { na: "R", name: "Runner 5" },
+        { na: "R", name: "Runner 4" },
+        { na: "R", name: "Runner 6" },
+      ])
+    );
+    expect(untickEffect(state, 0)).toEqual({
+      recordHasDetails: false,
+      clearsRunnerUpOf: [1],
+    });
+  });
+
+  it("in an undrawn state a named group has details and clears nobody", () => {
+    const state = refState(
+      drawnGroups([null, null, null, null, null])
+    );
+    expect(untickEffect(state, 3)).toEqual({
+      recordHasDetails: true,
+      clearsRunnerUpOf: [],
+    });
+  });
+
+  it("in an undrawn state an emptied group has no details and clears nobody", () => {
+    const state = refState(
+      drawnGroups([null, null, null, null, null], [
+        { na: "R", name: "Runner" },
+        { na: "R", name: "Runner" },
+        { na: "", name: "" },
+        { na: "R", name: "Runner" },
+        { na: "R", name: "Runner" },
+      ])
+    );
+    expect(untickEffect(state, 2)).toEqual({
+      recordHasDetails: false,
+      clearsRunnerUpOf: [],
+    });
+  });
+
+  it("a group with no runner-up record at all has no details", () => {
+    const groups = drawnGroups([null, 14, 5, 4, 6]);
+    groups[0] = { ...groups[0], runnerUp: null };
+    const state = refState(groups);
+    expect(untickEffect(state, 0)).toEqual({
+      recordHasDetails: false,
+      clearsRunnerUpOf: [1],
+    });
   });
 });

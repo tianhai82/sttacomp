@@ -134,3 +134,46 @@ export function clearInvalidRunnerUps(
 
   return { groups: updated, cleared };
 }
+
+export interface UntickEffect {
+  /** The group's own runner-up record holds an NA, a name or a position. */
+  recordHasDetails: boolean;
+  /** Indices of other groups whose drawn runner-up position this untick would clear. */
+  clearsRunnerUpOf: number[];
+}
+
+/**
+ * Answers, without changing anything, what unticking `groupIndex` would affect.
+ *
+ * The untick is imagined with the flag off and the group's own position cleared
+ * (what applying it does), the active positions are re-derived with the same
+ * slot rules the cascade uses, and every other group whose drawn runner-up
+ * position would then be invalid is named.
+ */
+export function untickEffect(
+  state: DrawPrepState,
+  groupIndex: number
+): UntickEffect {
+  const group = state.groups[groupIndex];
+  const ru = group?.runnerUp;
+  const recordHasDetails =
+    !!ru && (ru.na !== "" || ru.name !== "" || ru.position !== null);
+
+  const imagined = state.groups.map((g, i) =>
+    i === groupIndex
+      ? {
+          ...g,
+          hasRunnerUp: false,
+          runnerUp: g.runnerUp ? { ...g.runnerUp, position: null } : null,
+        }
+      : g
+  );
+  const active = deriveActivePositions({ ...state, groups: imagined });
+  const clearsRunnerUpOf = findInvalidRunnerUpIndices(
+    imagined,
+    active,
+    state.round
+  ).filter((i) => i !== groupIndex);
+
+  return { recordHasDetails, clearsRunnerUpOf };
+}

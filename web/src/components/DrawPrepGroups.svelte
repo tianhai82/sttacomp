@@ -6,6 +6,7 @@
     groups = [],
     availableWinnerPositions = [],
     availableRunnerUpPositionsPerGroup = [],
+    untickEffects = [],
     onChange,
     onExport,
   } = $props();
@@ -33,6 +34,7 @@
       groupIndex={i + 1}
       {availableWinnerPositions}
       availableRunnerUpPositions={availableRunnerUpPositionsPerGroup[i] || []}
+      untickEffect={untickEffects[i]}
       onUpdate={handleUpdate}
     />
   {/each}
