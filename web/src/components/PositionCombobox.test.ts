@@ -272,10 +272,17 @@ describe("PositionCombobox — R3 clearing a committed position", () => {
     expect(screen.queryByRole("button", { name: "Clear Group 1 winner position" })).toBeNull();
   });
 
-  it("no × renders and the input is inert when disabled", () => {
-    const { input } = renderCombobox({ value: 5, disabled: true });
-    expect(screen.queryByRole("button", { name: "Clear Group 1 winner position" })).toBeNull();
+  it("keeps × clearable while the input stays disabled when a value is committed", async () => {
+    const { onCommit, input } = renderCombobox({ value: 5, disabled: true });
     expect(input.disabled).toBe(true);
+    await fireEvent.mouseDown(clearButton());
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith(null);
+
+    cleanup();
+    const { input: emptyInput } = renderCombobox({ value: null, disabled: true });
+    expect(emptyInput.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Clear Group 1 winner position" })).toBeNull();
   });
 
   it("activating × with an in-flight unique query dispatches only the clear", async () => {

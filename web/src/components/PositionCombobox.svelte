@@ -131,7 +131,7 @@
     onblur={onblur}
     onkeydown={onkeydown}
   />
-  {#if value !== null && !disabled}
+  {#if value !== null}
     <button
       type="button"
       aria-label={`Clear ${label}`}
