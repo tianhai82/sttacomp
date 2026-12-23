@@ -1,0 +1,30 @@
+format: 1
+values:
+  # Top-half runner-up slots in a 6-winner balanced round-16 draw, ordered by
+  # release priority: s1_partner (slot 6, paired with winner 5), then
+  # s2_other_hi (slot 3, last non-winner-partner in base order), then
+  # s3_other_lo (slot 4, earlier non-winner-partner in base order).
+  slot:
+    declared: [s1_partner, s2_other_hi, s3_other_lo]
+    order: text
+events:
+  # Sets the finite pool of top-half runner-up candidate slots to release from,
+  # resetting the count of released slots to zero.
+  seed:
+    params: { pool: set of slot }
+  # Seats one additional group without a runner-up in the bottom half and
+  # reports the single next top-half runner-up slot released by Draw Positions
+  # and by Do Draw (or null when no candidate slots remain).
+  release_next:
+    params: {}
+    effect: { drawPositionsSlot: slot?, doDrawSlot: slot? }
+files:
+  - web/src/lib
+  - web/package.json
+  - web/tsconfig.json
+code:
+  - web/src/lib/drawScenarios.ts
+  - web/src/lib/positions.ts
+commands:
+  - [web/node_modules/.bin/esbuild, web/src/lib/drawScenarios.ts, --bundle, --format=esm, --platform=node, --outfile=web/dist-guard/drawScenarios.mjs]
+  - [web/node_modules/.bin/esbuild, web/src/lib/positions.ts, --bundle, --format=esm, --platform=node, --outfile=web/dist-guard/positions.mjs]

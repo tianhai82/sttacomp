@@ -1,0 +1,42 @@
+format: 1
+binding: draw-placement
+limits: { seconds: 120 }
+cases:
+  - case: runner-up placed in opposite half
+    steps:
+      - event: place_winner
+        params: { group: g1, half: top }
+        effect: { winnerHalf: top, runnerUpHalf: null, runnerUpCleared: false }
+      - event: place_runner_up
+        params: { group: g1, half: bottom }
+        effect: { accepted: true, runnerUpHalf: bottom }
+  - case: runner-up accepted in same half as winner
+    steps:
+      - event: place_winner
+        params: { group: g1, half: top }
+        effect: { winnerHalf: top, runnerUpHalf: null, runnerUpCleared: false }
+      - event: place_runner_up
+        params: { group: g1, half: top }
+        effect: { accepted: true, runnerUpHalf: top }
+  - case: moving winner to runner-up half clears runner-up
+    steps:
+      - event: place_winner
+        params: { group: g1, half: top }
+        effect: { winnerHalf: top, runnerUpHalf: null, runnerUpCleared: false }
+      - event: place_runner_up
+        params: { group: g1, half: bottom }
+        effect: { accepted: true, runnerUpHalf: bottom }
+      - event: place_winner
+        params: { group: g1, half: bottom }
+        effect: { winnerHalf: bottom, runnerUpHalf: null, runnerUpCleared: true }
+  - case: moving winner to runner-up half leaves runner-up placed
+    steps:
+      - event: place_winner
+        params: { group: g1, half: top }
+        effect: { winnerHalf: top, runnerUpHalf: null, runnerUpCleared: false }
+      - event: place_runner_up
+        params: { group: g1, half: bottom }
+        effect: { accepted: true, runnerUpHalf: bottom }
+      - event: place_winner
+        params: { group: g1, half: bottom }
+        effect: { winnerHalf: bottom, runnerUpHalf: bottom, runnerUpCleared: false }

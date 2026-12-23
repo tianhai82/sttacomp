@@ -1,0 +1,33 @@
+format: 1
+values:
+  # Groups in a knockout draw.
+  group:
+    declared: [g1, g2]
+  # The two halves of a knockout bracket.
+  half:
+    declared: [top, bottom]
+events:
+  # Places or moves `group`'s winner to a slot in `half`.
+  # If the group already has a placed runner-up in `half`, the cascade clears
+  # that runner-up's position (setting `runnerUpHalf` to null and `runnerUpCleared`
+  # to true).
+  place_winner:
+    params: { group: group, half: half }
+    effect: { winnerHalf: half, runnerUpHalf: half?, runnerUpCleared: bool }
+  # Attempts to place `group`'s runner-up in `half`.
+  # When `group`'s winner is placed and `half` is the opposite half, the
+  # placement is accepted (`accepted: true`, `runnerUpHalf: half`).
+  # Otherwise the placement is rejected (`accepted: false`, `runnerUpHalf` stays
+  # at whatever half it held before, or null if unplaced).
+  place_runner_up:
+    params: { group: group, half: half }
+    effect: { accepted: bool, runnerUpHalf: half? }
+files:
+  - web/src/lib
+  - web/package.json
+  - web/tsconfig.json
+code:
+  - web/src/lib/positions.ts
+  - web/src/lib/drawScenarios.ts
+commands:
+  - [web/node_modules/.bin/esbuild, web/src/lib/positions.ts, --bundle, --format=esm, --platform=node, --outfile=web/dist-guard/positions.mjs]

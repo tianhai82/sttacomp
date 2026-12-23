@@ -1,0 +1,13 @@
+Drops baseWinnerPositions in deriveActivePositions so Do Draw releases slots without winner-partner priority while Draw Positions still prioritizes them.
+
+--- a/web/src/lib/positions.ts
++++ b/web/src/lib/positions.ts
+@@ -36,7 +36,7 @@
+     state.round,
+     topReleases,
+     bottomReleases,
+-    state.baseWinnerPositions
++    []
+   );
+   const released = new Set(releasedList);
+ 

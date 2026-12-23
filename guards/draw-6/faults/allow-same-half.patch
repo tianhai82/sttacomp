@@ -1,0 +1,13 @@
+Allows placing a runner-up in the same half as its group's winner.
+
+--- a/web/src/lib/positions.ts
++++ b/web/src/lib/positions.ts
+@@ -93,7 +93,7 @@
+   winnerPos: number,
+   round: number
+ ): boolean {
+-  return isTopHalf(pos, round) !== isTopHalf(winnerPos, round);
++  return true;
+ }
+ 
+ /**

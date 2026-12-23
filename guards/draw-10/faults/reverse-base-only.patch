@@ -1,0 +1,15 @@
+Releases runner-up slots in reverse base-array order without prioritizing winner partners.
+
+--- a/web/src/lib/drawScenarios.ts
++++ b/web/src/lib/drawScenarios.ts
+@@ -41,9 +41,7 @@
+       others.push(slot);
+     }
+   }
+-  winnerPartners.sort((a, b) => winnerRank.get(partner(a))! - winnerRank.get(partner(b))!);
+-  others.reverse();
+-  const ordered = [...winnerPartners, ...others];
++  const ordered = [...sublist].reverse();
+ 
+   const n = Math.min(count, ordered.length);
+   const released = ordered.slice(0, n);

@@ -1,0 +1,13 @@
+Skips clearing invalid runner-up positions after a winner moves across halves.
+
+--- a/web/src/lib/positions.ts
++++ b/web/src/lib/positions.ts
+@@ -118,7 +118,7 @@
+     const runnerUpPos = group.runnerUp.position;
+     const winnerPos = group.winner.position;
+ 
+-    if (!activeRunnerUpSet.has(runnerUpPos) || !isInOppositeHalf(runnerUpPos, winnerPos, round)) {
++    if (false && (!activeRunnerUpSet.has(runnerUpPos) || !isInOppositeHalf(runnerUpPos, winnerPos, round))) {
+       invalid.push(i);
+     }
+   }

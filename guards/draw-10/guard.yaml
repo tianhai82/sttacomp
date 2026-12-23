@@ -1,0 +1,35 @@
+format: 1
+binding: draw-release
+limits: { seconds: 120 }
+cases:
+  - case: winner-partner slot released first and tabs agree
+    steps:
+      - event: seed
+        params: { pool: [s1_partner, s2_other_hi, s3_other_lo] }
+      - event: release_next
+        params: {}
+        effect: { drawPositionsSlot: s1_partner, doDrawSlot: s1_partner }
+  - case: non-winner-partner slot released before winner-partner slot
+    steps:
+      - event: seed
+        params: { pool: [s1_partner, s2_other_hi, s3_other_lo] }
+      - event: release_next
+        params: {}
+        effect: { drawPositionsSlot: s2_other_hi, doDrawSlot: s2_other_hi }
+  - case: tabs disagree on released slots
+    steps:
+      - event: seed
+        params: { pool: [s1_partner, s2_other_hi, s3_other_lo] }
+      - event: release_next
+        params: {}
+        effect: { drawPositionsSlot: s1_partner, doDrawSlot: s2_other_hi }
+  - case: non-winner-partner slot released once winner partners are exhausted
+    steps:
+      - event: seed
+        params: { pool: [s1_partner, s2_other_hi, s3_other_lo] }
+      - event: release_next
+        params: {}
+        effect: { drawPositionsSlot: s1_partner, doDrawSlot: s1_partner }
+      - event: release_next
+        params: {}
+        effect: { drawPositionsSlot: s2_other_hi, doDrawSlot: s2_other_hi }
