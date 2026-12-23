@@ -10,6 +10,8 @@ import type { DrawPrepState } from "./types";
 
 const PAIRS = [
   [3, 2],
+  [6, 5],
+  [6, 4],
   [8, 7],
   [8, 6],
   [8, 2],

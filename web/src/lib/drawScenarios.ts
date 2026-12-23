@@ -1,7 +1,8 @@
 // web/src/lib/drawScenarios.ts
 // Shared release rule for the knockout draw's runner-up slots: a group without
-// a runner-up releases one opposite-half slot as a bye, taking the last
-// remaining candidate of that half's sublist (base-array order) first.
+// a runner-up releases one opposite-half slot as a bye, releasing slots paired
+// with a winner first (in ascending winner seed-rank order), then any remaining
+// non-winner-partner slots in reverse base-array order.
 // Both the 'Do Draw' tab (via positions.ts) and the 'Draw Positions' tab
 // (scenarios) compute through this primitive so their numbers cannot drift.
 import type { DrawResult } from "./calculateDraw";
@@ -9,6 +10,10 @@ import type { DrawResult } from "./calculateDraw";
 /** Top half of a round: positions 1..round/2. Single definition of the boundary. */
 export function isTopHalf(pos: number, round: number): boolean {
   return pos <= round / 2;
+}
+
+function partner(pos: number): number {
+  return pos % 2 === 0 ? pos - 1 : pos + 1;
 }
 
 export interface ReleaseResult {
@@ -22,33 +27,55 @@ export interface ReleaseResult {
   released: number[];
 }
 
-function releaseFromHalf(sublist: number[], count: number): { released: number[]; kept: Set<number> } {
-  const released: number[] = [];
+function releaseFromHalf(
+  sublist: number[],
+  count: number,
+  winnerRank: Map<number, number>
+): { released: number[]; kept: Set<number> } {
+  const winnerPartners: number[] = [];
+  const others: number[] = [];
+  for (const slot of sublist) {
+    if (winnerRank.has(partner(slot))) {
+      winnerPartners.push(slot);
+    } else {
+      others.push(slot);
+    }
+  }
+  winnerPartners.sort((a, b) => winnerRank.get(partner(a))! - winnerRank.get(partner(b))!);
+  others.reverse();
+  const ordered = [...winnerPartners, ...others];
+
+  const n = Math.min(count, ordered.length);
+  const released = ordered.slice(0, n);
   const kept = new Set<number>(sublist);
-  const n = Math.min(count, sublist.length);
-  for (let i = 0; i < n; i++) {
-    const slot = sublist[sublist.length - 1 - i];
-    released.push(slot);
+  for (const slot of released) {
     kept.delete(slot);
   }
   return { released, kept };
 }
 
 /**
- * Releases per-half counts of runner-up slots as byes, taking the last
- * remaining candidate of each half's sublist in base-array order first.
+ * Releases per-half counts of runner-up slots as byes.
+ * Within each half, slots paired with a winner are released first in ascending
+ * seed-rank order (`baseWinners` order), followed by remaining non-winner-partner
+ * slots in reverse base-array order.
  * Release counts are clamped to what each half holds; slots never duplicate.
  */
 export function releaseOppositeHalfSlots(
   baseRunnerups: number[],
   round: number,
   topReleases: number,
-  bottomReleases: number
+  bottomReleases: number,
+  baseWinners: number[]
 ): ReleaseResult {
+  const winnerRank = new Map<number, number>();
+  for (let i = 0; i < baseWinners.length; i++) {
+    winnerRank.set(baseWinners[i], i);
+  }
   const top = baseRunnerups.filter((p) => isTopHalf(p, round));
   const bottom = baseRunnerups.filter((p) => !isTopHalf(p, round));
-  const topResult = releaseFromHalf(top, topReleases);
-  const bottomResult = releaseFromHalf(bottom, bottomReleases);
+  const topResult = releaseFromHalf(top, topReleases, winnerRank);
+  const bottomResult = releaseFromHalf(bottom, bottomReleases, winnerRank);
   const kept = new Set([...topResult.kept, ...bottomResult.kept]);
   return {
     runnerups: baseRunnerups.filter((p) => kept.has(p)),
@@ -92,7 +119,7 @@ export function buildDrawScenarios(base: DrawResult, missing: number): DrawScena
   const hHi = Math.min(missing, topWinners);
   const scenarios: DrawScenario[] = [];
   for (let h = hLo; h <= hHi; h++) {
-    const result = releaseOppositeHalfSlots(base.runnerups, base.rounds, missing - h, h);
+    const result = releaseOppositeHalfSlots(base.runnerups, base.rounds, missing - h, h, base.winners);
     scenarios.push({
       upperCount: h,
       round: base.rounds,

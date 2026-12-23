@@ -219,3 +219,234 @@ describe("DrawPrep feature acceptance: guarded Has runner-up toggle", () => {
     expect(JSON.stringify(storedGroups())).toBe(storedBefore);
   });
 });
+
+describe("DrawPrep seed-order release and equal-split warning", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("releases winner-partner slots in seed-rank order while keeping winner dropdown numerically sorted", async () => {
+    const state: DrawPrepState = {
+      id: "seed-order-8g",
+      createdAt: Date.now(),
+      numGroups: 8,
+      eventName: "Seed Order Check",
+      round: 16,
+      baseWinnerPositions: [1, 16, 9, 8, 12, 5, 13, 4],
+      baseRunnerUpPositions: [11, 6, 14, 3, 10, 7, 15, 2],
+      baseByePositions: [],
+      groups: [
+        { winner: player("", "", 16), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", 9), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", null), hasRunnerUp: true, runnerUp: player("", "", null) },
+        { winner: player("", "", null), hasRunnerUp: true, runnerUp: player("", "", null) },
+        { winner: player("", "", null), hasRunnerUp: true, runnerUp: player("", "", null) },
+        { winner: player("", "", null), hasRunnerUp: true, runnerUp: player("", "", null) },
+        { winner: player("", "", null), hasRunnerUp: true, runnerUp: player("", "", null) },
+        { winner: player("", "", null), hasRunnerUp: true, runnerUp: player("", "", null) },
+      ],
+    };
+
+    const container = await renderDraw(state);
+
+    // Bottom-half unticked winners (16, 9) release 2 top-half runner-up slots in seed-rank order:
+    // Seed 1 (1) -> 2, Seed 4 (8) -> 7 (NOT numeric order 2, 3).
+    expect(chartLabels(container, 2)).toEqual(["BYE", "BYE"]);
+    expect(chartLabels(container, 7)).toEqual(["BYE", "BYE"]);
+    expect(chartLabels(container, 3)).toEqual(["Runner-up", "Runner-up"]);
+
+    // Winner combobox on Group 3 stays sorted numerically ascending
+    const g3 = groupCard(container, 3);
+    const winnerInput = g3.querySelector("input[role='combobox']") as HTMLInputElement;
+    const list = document.getElementById(winnerInput.getAttribute("aria-controls")!);
+    const winnerOptions = Array.from(list!.querySelectorAll('[role="option"]')).map((o) =>
+      o.textContent!.trim()
+    );
+    expect(winnerOptions).toEqual(["1", "4", "5", "8", "12", "13"]);
+  });
+
+  it("shows a persistent warning banner for an uneven 7-group / 1-runner-up draw and clears it when balanced", async () => {
+    const state: DrawPrepState = {
+      id: "uneven-7g",
+      createdAt: Date.now(),
+      numGroups: 7,
+      eventName: "Uneven 7G",
+      round: 16,
+      baseWinnerPositions: [1, 16, 9, 8, 12, 5, 13],
+      baseRunnerUpPositions: [4, 11, 6, 14, 3, 10, 7],
+      baseByePositions: [2, 15],
+      groups: [
+        { winner: player("", "", 1), hasRunnerUp: true, runnerUp: player("", "", null) },
+        { winner: player("", "", 16), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", 8), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", 9), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", 12), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", 5), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", 13), hasRunnerUp: false, runnerUp: null },
+      ],
+    };
+
+    const container = await renderDraw(state);
+    const banner = screen.getByRole("status");
+    expect(banner.textContent).toContain("Uneven half split");
+    expect(banner.textContent).toContain("2 upper, 4 lower");
+    expect(banner.textContent).toContain("3 upper, 3 lower");
+
+    // Re-ticking Group 2 (bottom half, slot 16) leaves 5 missing: 2 upper / 3 lower -> balanced
+    await tick(toggleBox(groupCard(container, 2)));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("shows no uneven-split banner for a balanced 7-group / 1-runner-up draw", async () => {
+    const state: DrawPrepState = {
+      id: "balanced-7g",
+      createdAt: Date.now(),
+      numGroups: 7,
+      eventName: "Balanced 7G",
+      round: 16,
+      baseWinnerPositions: [1, 16, 9, 8, 12, 5, 13],
+      baseRunnerUpPositions: [4, 11, 6, 14, 3, 10, 7],
+      baseByePositions: [2, 15],
+      groups: [
+        { winner: player("", "", 1), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", 16), hasRunnerUp: true, runnerUp: player("", "", null) },
+        { winner: player("", "", 8), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", 9), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", 12), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", 5), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", 13), hasRunnerUp: false, runnerUp: null },
+      ],
+    };
+
+    await renderDraw(state);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("renders the warning container sticky at top-0 and warns immediately when G5=5 squeezes G6,G7 bottom", async () => {
+    const state: DrawPrepState = {
+      id: "early-squeeze-7g",
+      createdAt: Date.now(),
+      numGroups: 7,
+      eventName: "Early Squeeze",
+      round: 16,
+      baseWinnerPositions: [1, 16, 9, 8, 12, 5, 13],
+      baseRunnerUpPositions: [4, 11, 6, 14, 3, 10, 7],
+      baseByePositions: [2, 15],
+      groups: [
+        { winner: player("", "", 1), hasRunnerUp: true, runnerUp: player("", "", null) },
+        { winner: player("", "", 16), hasRunnerUp: true, runnerUp: player("", "", null) },
+        { winner: player("", "", 8), hasRunnerUp: true, runnerUp: player("", "", null) },
+        { winner: player("", "", 9), hasRunnerUp: true, runnerUp: player("", "", null) },
+        { winner: player("", "", null), hasRunnerUp: true, runnerUp: player("", "", null) },
+        { winner: player("", "", null), hasRunnerUp: false, runnerUp: null },
+        { winner: player("", "", null), hasRunnerUp: false, runnerUp: null },
+      ],
+    };
+
+    await renderDraw(state);
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // Choose 5 for Group 5 winner -> leaves 0 open top slots for G6 & G7
+    const g5Winner = screen.getByRole("combobox", { name: "Group 5 winner position" }) as HTMLInputElement;
+    await fireEvent.focus(g5Winner);
+    await fireEvent.input(g5Winner, { target: { value: "5" } });
+    await fireEvent.keyDown(g5Winner, { key: "Enter" });
+
+    const banner = screen.getByRole("status");
+    expect(banner.textContent).toContain("Uneven half split unavoidable");
+    expect(banner.textContent).toContain("at most 0 of 2");
+    expect(banner.parentElement).toHaveClass("sticky", "top-0");
+  });
+});
+
+describe("DrawPrep feature acceptance: confirm before auto-clearing runner-up positions", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal("confirm", vi.fn(() => false));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("asks before moving a winner across halves invalidates its own runner-up; cancel reverts, OK clears", async () => {
+    const customGroups = undrawnGroups();
+    customGroups[0] = {
+      winner: player("TAN", "Tan A", 1),
+      hasRunnerUp: true,
+      runnerUp: player("MAS", "Ali", 13),
+    };
+    const c2 = await renderDraw(buildState(customGroups));
+    const winnerBox = screen.getByRole("combobox", { name: "Group 1 winner position" }) as HTMLInputElement;
+    const ruBox = screen.getByRole("combobox", { name: "Group 1 runner-up position" }) as HTMLInputElement;
+
+    // Move Group 1 winner from 1 (top) to 16 (bottom) -> same half as RU 13
+    await fireEvent.focus(winnerBox);
+    await fireEvent.input(winnerBox, { target: { value: "16" } });
+    await fireEvent.keyDown(winnerBox, { key: "Enter" });
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(confirm).mock.calls[0][0]).toContain("Group 1");
+    expect(winnerBox.value).toBe("1");
+    expect(ruBox.value).toBe("13");
+    expect(chartLabels(c2, 13)).toEqual(["Ali (MAS)", "Ali (MAS)"]);
+
+    // Now confirm OK
+    vi.mocked(confirm).mockReturnValue(true);
+    await fireEvent.focus(winnerBox);
+    await fireEvent.input(winnerBox, { target: { value: "16" } });
+    await fireEvent.keyDown(winnerBox, { key: "Enter" });
+
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(winnerBox.value).toBe("16");
+    expect(ruBox.value).toBe("");
+    expect(textInputs(groupCard(c2, 1))[2].value).toBe("MAS");
+    expect(textInputs(groupCard(c2, 1))[3].value).toBe("Ali");
+    expect(c2.textContent).toContain("Group 1 runner-up position cleared (no longer valid)");
+  });
+
+  it("asks before placing an unticked winner invalidates another group's runner-up", async () => {
+    const groups = undrawnGroups();
+    groups[0] = { winner: player("TAN", "Tan A", null), hasRunnerUp: false, runnerUp: null };
+    groups[1] = { winner: player("KOR", "Kim", 8), hasRunnerUp: true, runnerUp: player("JPN", "Sato", 14) };
+    const container = await renderDraw(buildState(groups));
+
+    const g1Winner = screen.getByRole("combobox", { name: "Group 1 winner position" }) as HTMLInputElement;
+    const g2Ru = screen.getByRole("combobox", { name: "Group 2 runner-up position" }) as HTMLInputElement;
+
+    // Placing unticked Group 1 winner at 1 (top) releases bottom-half slot 14 as BYE -> clears Group 2 RU
+    await fireEvent.focus(g1Winner);
+    await fireEvent.input(g1Winner, { target: { value: "1" } });
+    await fireEvent.keyDown(g1Winner, { key: "Enter" });
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(confirm).mock.calls[0][0]).toContain("Group 2");
+    expect(g1Winner.value).toBe("");
+    expect(g2Ru.value).toBe("14");
+    expect(chartLabels(container, 14)).toEqual(["Sato (JPN)", "Sato (JPN)"]);
+
+    // Confirm OK
+    vi.mocked(confirm).mockReturnValue(true);
+    await fireEvent.focus(g1Winner);
+    await fireEvent.input(g1Winner, { target: { value: "1" } });
+    await fireEvent.keyDown(g1Winner, { key: "Enter" });
+
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(g1Winner.value).toBe("1");
+    expect(g2Ru.value).toBe("");
+    expect(chartLabels(container, 14)).toEqual(["BYE", "BYE"]);
+    expect(container.textContent).toContain("Group 2 runner-up position cleared (no longer valid)");
+  });
+
+  it("does NOT prompt when manually clearing a runner-up position with ×", async () => {
+    const groups = undrawnGroups();
+    groups[0] = { winner: player("TAN", "Tan A", 1), hasRunnerUp: true, runnerUp: player("MAS", "Ali", 13) };
+    await renderDraw(buildState(groups));
+
+    const clearBtn = screen.getByRole("button", { name: "Clear Group 1 runner-up position" });
+    await fireEvent.mouseDown(clearBtn);
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect((screen.getByRole("combobox", { name: "Group 1 runner-up position" }) as HTMLInputElement).value).toBe("");
+  });
+});

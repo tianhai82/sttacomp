@@ -21,7 +21,7 @@
       patch.runnerUp = existing ? { ...existing, position: null } : null;
     }
     updated[groupIndex] = { ...updated[groupIndex], ...patch };
-    onChange?.(updated);
+    onChange?.(updated, { field, value, groupIndex });
   }
 
   // Import button removed — import now happens from DrawList in list view

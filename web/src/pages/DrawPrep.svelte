@@ -5,7 +5,7 @@
   import DrawPrepChart from "../components/DrawPrepChart.svelte";
   import DrawPrepGroups from "../components/DrawPrepGroups.svelte";
   import DrawList from "../components/DrawList.svelte";
-  import { getOccupiedPositions, getAvailablePositions, deriveActivePositions, isInOppositeHalf, clearInvalidRunnerUps, untickEffect } from "../lib/positions";
+  import { getOccupiedPositions, getAvailablePositions, deriveActivePositions, isInOppositeHalf, clearInvalidRunnerUps, untickEffect, findHalfSplitImbalance } from "../lib/positions";
   import { save as storageSave, remove as storageRemove, loadAll, load as storageLoad, listAll } from "../lib/storage";
   import { formatExportFilename } from "../lib/exportFilename";
   import { resolveImport } from "../lib/importDraw";
@@ -33,15 +33,18 @@
   // Active positions (reactive) — accounts for groups without runner-ups
   let activePositions = $derived(state ? deriveActivePositions(state) : null);
 
+  // Persistent warning when placed winners without a runner-up exceed a half's equal-split quota
+  let halfSplitImbalance = $derived(state ? findHalfSplitImbalance(state) : null);
+
   // What unticking each group would affect, asked per card before it applies
   let untickEffects = $derived(
     state ? state.groups.map((_, i) => untickEffect(state, i)) : []
   );
 
-  // Available winner positions: base winners minus occupied
+  // Available winner positions: base winners minus occupied (sorted numerically for the dropdown)
   let availableWinnerPositions = $derived(
     state
-      ? getAvailablePositions(state.baseWinnerPositions, occupiedPositions)
+      ? getAvailablePositions(state.baseWinnerPositions, occupiedPositions).sort((a, b) => a - b)
       : []
   );
 
@@ -133,7 +136,7 @@
     }
   }
 
-  function handleGroupsChange(newGroups) {
+  function handleGroupsChange(newGroups, meta) {
     let finalGroups = newGroups;
 
     // Cascade: check if any runner-up positions became invalid
@@ -143,6 +146,18 @@
       const { groups: clearedGroups, cleared } = clearInvalidRunnerUps(finalGroups, active, state.round);
 
       if (cleared.length > 0) {
+        const alreadyConfirmed = meta?.field === 'hasRunnerUp' && meta?.value === false;
+        if (!alreadyConfirmed) {
+          const nums = cleared.map((i) => i + 1);
+          const list =
+            nums.length === 1
+              ? `Group ${nums[0]}`
+              : `Groups ${nums.slice(0, -1).join(", ")} and ${nums[nums.length - 1]}`;
+          const noun = nums.length === 1 ? "position" : "positions";
+          if (!confirm(`This change will clear the drawn runner-up ${noun} of ${list} (no longer valid). Continue?`)) {
+            return;
+          }
+        }
         finalGroups = clearedGroups;
         warnings = cleared.map(i => `Group ${i + 1} runner-up position cleared (no longer valid)`);
         setTimeout(() => { warnings = []; }, 4000);
@@ -225,7 +240,7 @@
     const data = await calculateDraws({ winners: numGroups, runnerups: numGroups });
     return {
       round: data.rounds,
-      baseWinnerPositions: [...data.winners].sort((a, b) => a - b),
+      baseWinnerPositions: [...data.winners],
       baseRunnerUpPositions: [...data.runnerups],
       baseByePositions: [...data.byes].sort((a, b) => a - b),
     };
@@ -299,8 +314,24 @@
 
 <div class="container mx-auto pt-3 px-3 flex flex-col h-[calc(100vh-3rem)] pb-14 md:pb-0">
   {#if view === 'editing' && state}
-    {#if warnings.length > 0}
-      <div class="mx-2 mb-2">
+    {#if halfSplitImbalance || warnings.length > 0}
+      <div class="sticky top-0 z-30 shrink-0 bg-white/95 mx-2 mb-2 pt-1">
+        {#if halfSplitImbalance}
+          <div role="status" class="bg-amber-50 border border-amber-300 text-amber-900 text-sm rounded px-3 py-2 mb-1">
+            {#if halfSplitImbalance.unplacedMissing === 0}
+              ⚠ Uneven half split: {halfSplitImbalance.upperCount} upper, {halfSplitImbalance.lowerCount} lower among groups without a runner-up —
+            {:else if halfSplitImbalance.maxUpper < halfSplitImbalance.targetLow}
+              ⚠ Uneven half split unavoidable: at most {halfSplitImbalance.maxUpper} of {halfSplitImbalance.totalMissing} groups without a runner-up can fit in the upper half —
+            {:else}
+              ⚠ Uneven half split unavoidable: at most {halfSplitImbalance.totalMissing - halfSplitImbalance.minUpper} of {halfSplitImbalance.totalMissing} groups without a runner-up can fit in the lower half —
+            {/if}
+            {#if halfSplitImbalance.targetLow === halfSplitImbalance.targetHigh}
+              split evenly ({halfSplitImbalance.targetHigh} upper, {halfSplitImbalance.targetHigh} lower) to avoid unbalanced byes.
+            {:else}
+              split as evenly as possible ({halfSplitImbalance.targetLow} and {halfSplitImbalance.targetHigh} across halves) to avoid unbalanced byes.
+            {/if}
+          </div>
+        {/if}
         {#each warnings as warning}
           <div class="bg-yellow-50 border border-yellow-300 text-yellow-800 text-sm rounded px-3 py-2 mb-1">
             ⚠ {warning}

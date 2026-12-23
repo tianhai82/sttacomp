@@ -8,21 +8,36 @@ import {
 import { calculateDraws } from "./calculateDraw";
 
 // Balanced base for 8 winners (winners + winners runner-up slots, round 16)
+const BASE_8_WINNERS = [1, 16, 9, 8, 12, 5, 13, 4];
 const BASE_8 = [11, 6, 14, 3, 10, 7, 15, 2];
+const BASE_5_WINNERS = [1, 16, 9, 8, 12];
 const ROUND_16 = 16;
 
 describe("releaseOppositeHalfSlots", () => {
-  it("releases the last candidates of each half's sublist in base-array order", () => {
-    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 4, 0);
-    // top sublist in base order: [6, 3, 7, 2] — release sequence 2, 7, 3, 6
-    expect(result.releasedTop).toEqual([2, 7, 3, 6]);
+  it("releases winner partners in seed-rank order within each half", () => {
+    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 4, 0, BASE_8_WINNERS);
+    // top-half winners by seed rank: 1 (idx 0) -> 2, 8 (idx 3) -> 7, 5 (idx 5) -> 6, 4 (idx 7) -> 3
+    expect(result.releasedTop).toEqual([2, 7, 6, 3]);
     expect(result.releasedBottom).toEqual([]);
-    expect(result.released).toEqual([2, 7, 3, 6]);
+    expect(result.released).toEqual([2, 7, 6, 3]);
     expect(result.runnerups).toEqual([11, 14, 10, 15]);
   });
 
+  it("releases winner-partner slots before non-winner-partner slots (6 winners, round 16)", () => {
+    const base6Winners = [1, 16, 9, 8, 12, 5];
+    const base6Runnerups = [13, 4, 11, 6, 14, 3];
+    // top-half runner-ups: [4, 6, 3]. Only 6 is paired with a winner (5); 3 and 4 are non-winner-partners.
+    const one = releaseOppositeHalfSlots(base6Runnerups, 16, 1, 0, base6Winners);
+    expect(one.releasedTop).toEqual([6]);
+    expect(one.runnerups).toEqual([13, 4, 11, 14, 3]);
+
+    const two = releaseOppositeHalfSlots(base6Runnerups, 16, 2, 0, base6Winners);
+    expect(two.releasedTop).toEqual([6, 3]);
+    expect(two.runnerups).toEqual([13, 4, 11, 14]);
+  });
+
   it("releases from both halves independently", () => {
-    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 1, 2);
+    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 1, 2, BASE_8_WINNERS);
     expect(result.releasedTop).toEqual([2]);
     expect(result.releasedBottom).toEqual([15, 10]);
     expect(result.released).toEqual([2, 15, 10]);
@@ -30,28 +45,28 @@ describe("releaseOppositeHalfSlots", () => {
   });
 
   it("never releases more than a half holds", () => {
-    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 99, 0);
+    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 99, 0, BASE_8_WINNERS);
     expect(new Set(result.released)).toEqual(new Set([6, 3, 7, 2]));
     expect(result.released).toHaveLength(4);
     expect(result.runnerups).toHaveLength(4);
   });
 
   it("clamps the bottom half symmetrically on over-capacity", () => {
-    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 0, 99);
+    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 0, 99, BASE_8_WINNERS);
     expect(new Set(result.released)).toEqual(new Set([11, 14, 10, 15]));
     expect(result.released).toHaveLength(4);
     expect(result.runnerups).toHaveLength(4);
   });
 
   it("leaves a half untouched at zero releases", () => {
-    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 0, 0);
+    const result = releaseOppositeHalfSlots(BASE_8, ROUND_16, 0, 0, BASE_8_WINNERS);
     expect(result.released).toEqual([]);
     expect(result.runnerups).toEqual(BASE_8);
   });
 
   it("handles a base list from an odd bracket (5 winners, round 16)", () => {
     const base5 = [5, 13, 4, 6, 14];
-    const result = releaseOppositeHalfSlots(base5, 16, 1, 0);
+    const result = releaseOppositeHalfSlots(base5, 16, 1, 0, BASE_5_WINNERS);
     expect(result.releasedTop).toEqual([6]);
     expect(result.runnerups).toEqual([5, 13, 4, 14]);
   });

@@ -132,9 +132,9 @@
 {/if}
 
 <!-- Desktop: halves side-by-side, quarters stacked vertically -->
-<div class="hidden md:flex gap-5 justify-center items-start">
+<div class="hidden md:flex gap-5 items-start w-fit mx-auto">
   {#each halves as half}
-    <div class="flex flex-col items-center w-64">
+    <div class="flex flex-col items-center w-64 shrink-0">
       <div class="text-gray-700 font-bold text-sm tracking-wide uppercase mb-2">{half.label}</div>
       {#each half.columns as column}
         <div class="flex flex-col gap-1 w-full mb-2">
@@ -149,7 +149,7 @@
                     <div class="flex flex-col border border-gray-200 rounded shadow-sm overflow-hidden {isMiddleGroup(ei, gi) ? 'bg-gray-100' : 'bg-white'}">
                       {#each group as player, i}
                         <div class="flex items-center h-6 text-sm text-gray-800 {i > 0 ? 'border-t border-gray-100' : ''}">
-                          <span class="bg-gray-100 font-bold min-w-[24px] h-full flex items-center justify-center border-r border-gray-200 text-gray-700 text-sm">{player.pos}</span>
+                          <span class="bg-gray-100 font-bold min-w-[28px] px-1 shrink-0 h-full flex items-center justify-center border-r border-gray-200 text-gray-700 text-sm">{player.pos}</span>
                           <span class="flex-1 pl-2 truncate
                             {player.named ? 'font-bold' : 'font-normal'}
                             {!player.named && player.kind === 'winner' ? 'italic text-green-700 opacity-70' : ''}
@@ -192,7 +192,7 @@
                     <div class="flex flex-col border border-gray-200 rounded shadow-sm overflow-hidden {isMiddleGroup(ei, gi) ? 'bg-gray-100' : 'bg-white'}">
                       {#each group as player, idx}
                         <div class="flex items-center h-6 text-sm text-gray-800 {idx > 0 ? 'border-t border-gray-100' : ''}">
-                          <span class="bg-gray-100 font-bold min-w-[24px] h-full flex items-center justify-center border-r border-gray-200 text-gray-700 text-sm">{player.pos}</span>
+                          <span class="bg-gray-100 font-bold min-w-[28px] px-1 shrink-0 h-full flex items-center justify-center border-r border-gray-200 text-gray-700 text-sm">{player.pos}</span>
                           <span class="flex-1 pl-2 truncate
                             {player.named ? 'font-bold' : 'font-normal'}
                             {!player.named && player.kind === 'winner' ? 'italic text-green-700 opacity-70' : ''}

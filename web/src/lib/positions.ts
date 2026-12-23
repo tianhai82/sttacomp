@@ -12,8 +12,9 @@ export interface ActivePositions {
  * Derives active (effective) positions from a DrawPrepState.
  *
  * For each group where hasRunnerUp === false AND winner.position !== null,
- * the last remaining runner-up in the opposite half is removed from runner-ups
- * and added to byes. Groups are processed in order.
+ * one runner-up slot in the opposite half is removed from runner-ups and added
+ * to byes — winner-partner slots first (ascending winner seed rank), then
+ * remaining slots in reverse base-array order. Groups are processed in order.
  *
  * The release counts are computed per half and delegated to the shared
  * primitive in drawScenarios.ts (the same rule the 'Draw Positions' tab's
@@ -34,7 +35,8 @@ export function deriveActivePositions(state: DrawPrepState): ActivePositions {
     state.baseRunnerUpPositions,
     state.round,
     topReleases,
-    bottomReleases
+    bottomReleases,
+    state.baseWinnerPositions
   );
   const released = new Set(releasedList);
 
@@ -186,4 +188,79 @@ export function untickEffect(
   ).filter((i) => i !== groupIndex);
 
   return { recordHasDetails, clearsRunnerUpOf };
+}
+
+export interface HalfSplitImbalance {
+  upperCount: number;
+  lowerCount: number;
+  totalMissing: number;
+  unplacedMissing: number;
+  minUpper: number;
+  maxUpper: number;
+  targetLow: number;
+  targetHigh: number;
+}
+
+/**
+ * Checks whether an equal split of groups without a runner-up across halves is
+ * already unreachable given both already-placed unticked winners and the open
+ * winner slots remaining in each half. Returns null when fewer than 2 groups
+ * are missing a runner-up or while an equal split is still reachable.
+ */
+export function findHalfSplitImbalance(
+  state: DrawPrepState
+): HalfSplitImbalance | null {
+  let totalMissing = 0;
+  let upperCount = 0;
+  let lowerCount = 0;
+  const occupiedWinners = new Set<number>();
+
+  for (const group of state.groups) {
+    if (group.winner.position !== null) {
+      occupiedWinners.add(group.winner.position);
+    }
+    if (group.hasRunnerUp) continue;
+    totalMissing++;
+    if (group.winner.position !== null) {
+      if (isTopHalf(group.winner.position, state.round)) {
+        upperCount++;
+      } else {
+        lowerCount++;
+      }
+    }
+  }
+
+  if (totalMissing < 2) return null;
+
+  const unplacedMissing = totalMissing - upperCount - lowerCount;
+  let openTopWinners = 0;
+  let openBottomWinners = 0;
+  for (const slot of state.baseWinnerPositions) {
+    if (occupiedWinners.has(slot)) continue;
+    if (isTopHalf(slot, state.round)) {
+      openTopWinners++;
+    } else {
+      openBottomWinners++;
+    }
+  }
+
+  const maxUpper = upperCount + Math.min(unplacedMissing, openTopWinners);
+  const minUpper = upperCount + Math.max(0, unplacedMissing - openBottomWinners);
+  const targetLow = Math.floor(totalMissing / 2);
+  const targetHigh = Math.ceil(totalMissing / 2);
+
+  if (minUpper > targetHigh || maxUpper < targetLow) {
+    return {
+      upperCount,
+      lowerCount,
+      totalMissing,
+      unplacedMissing,
+      minUpper,
+      maxUpper,
+      targetLow,
+      targetHigh,
+    };
+  }
+
+  return null;
 }

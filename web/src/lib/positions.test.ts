@@ -8,6 +8,7 @@ import {
   findInvalidRunnerUpIndices,
   clearInvalidRunnerUps,
   untickEffect,
+  findHalfSplitImbalance,
 } from "./positions";
 import { releaseOppositeHalfSlots } from "./drawScenarios";
 import type { Group, DrawPrepState } from "./types";
@@ -61,7 +62,7 @@ describe("deriveActivePositions delegation contract", () => {
       groups: [makeGroup(at(16)), makeGroup(at(null)), makeGroup(at(8))],
     };
     const result = deriveActivePositions(state);
-    const primitive = releaseOppositeHalfSlots(base16.baseRunnerUpPositions, 16, 1, 1);
+    const primitive = releaseOppositeHalfSlots(base16.baseRunnerUpPositions, 16, 1, 1, base16.baseWinnerPositions);
     expect(new Set(result.byes)).toEqual(new Set(primitive.released));
     expect(new Set(result.runnerups)).toEqual(new Set(primitive.runnerups));
   });
@@ -175,6 +176,34 @@ describe("deriveActivePositions", () => {
     // No removal because winner not placed
     expect(result.runnerups).toEqual([3, 6]);
     expect(result.byes).toEqual([2, 7]);
+  });
+
+  it("releases winner-partner slot before non-winner-partner slot (6 groups, round 16)", () => {
+    const state: DrawPrepState = {
+      id: "six-groups",
+      createdAt: Date.now(),
+      numGroups: 6,
+      groups: [
+        makeGroup({ winner: { na: "", name: "", position: 16 }, hasRunnerUp: false }),
+        makeGroup(),
+        makeGroup(),
+        makeGroup(),
+        makeGroup(),
+        makeGroup(),
+      ],
+      round: 16,
+      baseWinnerPositions: [1, 16, 9, 8, 12, 5],
+      baseRunnerUpPositions: [13, 4, 11, 6, 14, 3],
+      baseByePositions: [2, 15, 7, 10],
+      eventName: "",
+    };
+
+    const result = deriveActivePositions(state);
+
+    // Winner at 16 (bottom half) releases from top half [4, 6, 3]:
+    // slot 6 is paired with winner 5, so it must release before slot 3.
+    expect(result.byes).toEqual([2, 15, 7, 10, 6]);
+    expect(result.runnerups).toEqual([13, 4, 11, 14, 3]);
   });
 });
 
@@ -535,5 +564,281 @@ describe("untickEffect", () => {
       recordHasDetails: false,
       clearsRunnerUpOf: [1],
     });
+  });
+});
+
+describe("findHalfSplitImbalance", () => {
+  function sevenGroupState(groups: Group[]): DrawPrepState {
+    return {
+      id: "seven",
+      createdAt: Date.now(),
+      numGroups: 7,
+      groups,
+      round: 16,
+      baseWinnerPositions: [1, 16, 9, 8, 12, 5, 13],
+      baseRunnerUpPositions: [4, 11, 6, 14, 3, 10, 7],
+      baseByePositions: [2, 15],
+      eventName: "",
+    };
+  }
+
+  it("returns null when 0 or 1 groups are missing a runner-up", () => {
+    expect(findHalfSplitImbalance(sevenGroupState(Array.from({ length: 7 }, () => makeGroup())))).toBeNull();
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: 16 } }),
+          ...Array.from({ length: 6 }, () => makeGroup()),
+        ])
+      )
+    ).toBeNull();
+  });
+
+  it("handles 7 groups with 6 missing (target 3 / 3)", () => {
+    // 3 upper (1, 5, 8) / 3 lower (9, 12, 16) -> balanced
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 13 } }),
+          ...[1, 5, 8, 9, 12, 16].map((p) =>
+            makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: p } })
+          ),
+        ])
+      )
+    ).toBeNull();
+
+    // 0 upper / 3 lower with the 1 ticked group in bottom (13): openTopWinners = 3 -> still reachable
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 13 } }),
+          ...[9, 12, 16].map((p) =>
+            makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: p } })
+          ),
+          ...[null, null, null].map((p) =>
+            makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: p } })
+          ),
+        ])
+      )
+    ).toBeNull();
+
+    // 0 upper / 3 lower with the 1 ticked group in top (1): only 2 open top slots remain -> unavoidable immediately
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 1 } }),
+          ...[9, 12, 16].map((p) =>
+            makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: p } })
+          ),
+          ...[null, null, null].map((p) =>
+            makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: p } })
+          ),
+        ])
+      )
+    ).toEqual({
+      upperCount: 0,
+      lowerCount: 3,
+      totalMissing: 6,
+      unplacedMissing: 3,
+      minUpper: 2,
+      maxUpper: 2,
+      targetLow: 3,
+      targetHigh: 3,
+    });
+
+    // 2 upper (5, 8) / 4 lower (9, 12, 13, 16) -> uneven
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 1 } }),
+          ...[5, 8, 9, 12, 13, 16].map((p) =>
+            makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: p } })
+          ),
+        ])
+      )
+    ).toEqual({
+      upperCount: 2,
+      lowerCount: 4,
+      totalMissing: 6,
+      unplacedMissing: 0,
+      minUpper: 2,
+      maxUpper: 2,
+      targetLow: 3,
+      targetHigh: 3,
+    });
+
+    // 0 upper / 4 lower (in progress, already exceeds quota) -> uneven immediately
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 1 } }),
+          ...[9, 12, 13, 16].map((p) =>
+            makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: p } })
+          ),
+          ...[null, null].map((p) =>
+            makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: p } })
+          ),
+        ])
+      )
+    ).toEqual({
+      upperCount: 0,
+      lowerCount: 4,
+      totalMissing: 6,
+      unplacedMissing: 2,
+      minUpper: 2,
+      maxUpper: 2,
+      targetLow: 3,
+      targetHigh: 3,
+    });
+  });
+
+  it("detects impossibility early when ticked winners exhaust one half's open slots (G5=5 leaves G6,G7 squeezed bottom)", () => {
+    // G1..G5 ticked, G6..G7 unticked (totalMissing = 2, target 1/1)
+    // G1=1 (top), G2=16 (bottom), G3=8 (top), G4=9 (bottom), G5/G6/G7=null
+    // Open top = {5}, open bottom = {12, 13} -> still reachable
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 1 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 16 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 8 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 9 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: null } }),
+          makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: null } }),
+          makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: null } }),
+        ])
+      )
+    ).toBeNull();
+
+    // Placing G5 at 5 (top) leaves 0 open top slots -> G6 & G7 are forced into bottom half!
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 1 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 16 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 8 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 9 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 5 } }),
+          makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: null } }),
+          makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: null } }),
+        ])
+      )
+    ).toEqual({
+      upperCount: 0,
+      lowerCount: 0,
+      totalMissing: 2,
+      unplacedMissing: 2,
+      minUpper: 0,
+      maxUpper: 0,
+      targetLow: 1,
+      targetHigh: 1,
+    });
+
+    // Placing G5 at 12 (bottom) leaves open top={5} and open bottom={13} -> still reachable
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 1 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 16 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 8 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 9 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 12 } }),
+          makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: null } }),
+          makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: null } }),
+        ])
+      )
+    ).toBeNull();
+  });
+
+  it("handles odd missing count (totalMissing = 5, target 2 / 3)", () => {
+    // 2 upper / 3 lower -> valid
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 1 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 13 } }),
+          ...[5, 8, 9, 12, 16].map((p) =>
+            makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: p } })
+          ),
+        ])
+      )
+    ).toBeNull();
+
+    // 3 upper / 2 lower -> valid
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 13 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 16 } }),
+          ...[1, 5, 8, 9, 12].map((p) =>
+            makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: p } })
+          ),
+        ])
+      )
+    ).toBeNull();
+
+    // 1 upper / 4 lower -> uneven
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 1 } }),
+          makeGroup({ hasRunnerUp: true, winner: { na: "", name: "", position: 5 } }),
+          ...[8, 9, 12, 13, 16].map((p) =>
+            makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: p } })
+          ),
+        ])
+      )
+    ).toEqual({
+      upperCount: 1,
+      lowerCount: 4,
+      totalMissing: 5,
+      unplacedMissing: 0,
+      minUpper: 1,
+      maxUpper: 1,
+      targetLow: 2,
+      targetHigh: 3,
+    });
+  });
+
+  it("handles 2 missing (target 1 / 1) and all 7 unticked (target 3 / 4)", () => {
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: 1 } }),
+          makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: 16 } }),
+          ...Array.from({ length: 5 }, () => makeGroup()),
+        ])
+      )
+    ).toBeNull();
+
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState([
+          makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: 1 } }),
+          makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: 5 } }),
+          ...Array.from({ length: 5 }, () => makeGroup()),
+        ])
+      )
+    ).toEqual({
+      upperCount: 2,
+      lowerCount: 0,
+      totalMissing: 2,
+      unplacedMissing: 0,
+      minUpper: 2,
+      maxUpper: 2,
+      targetLow: 1,
+      targetHigh: 1,
+    });
+
+    // All 7 groups unticked: 3 upper / 4 lower is as even as possible
+    expect(
+      findHalfSplitImbalance(
+        sevenGroupState(
+          [1, 5, 8, 9, 12, 13, 16].map((p) =>
+            makeGroup({ hasRunnerUp: false, winner: { na: "", name: "", position: p } })
+          )
+        )
+      )
+    ).toBeNull();
   });
 });

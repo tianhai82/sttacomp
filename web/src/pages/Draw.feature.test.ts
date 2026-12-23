@@ -110,12 +110,12 @@ describe("Draw Positions scenario sheets (feature)", () => {
   it("8 winners / 3 runner-ups (odd missing): swap lines only, no even-split advice", async () => {
     await calculateSheet("8", "3");
 
-    expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([2, 3, 7, 10, 15]);
+    expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([2, 6, 7, 10, 15]);
     expect(screen.queryByText(/different halves/)).toBeNull();
     const lines = scenarioNoteLines();
     expect(lines).toHaveLength(3);
     expect(lines[2]).toBe(
-      "4 of 5 winners without runner-up in the upper half: discard runner-up cards 11 and 14 — bye cards 3 and 7 go into the runner-up draw"
+      "4 of 5 winners without runner-up in the upper half: discard runner-up cards 11 and 14 — bye cards 6 and 7 go into the runner-up draw"
     );
   });
 
@@ -143,7 +143,7 @@ describe("Draw Positions scenario sheets (feature)", () => {
     expect(lines[0]).toBe(
       "0 of 4 winners without runner-up in the upper half: discard runner-up cards 3 and 6 — bye cards 10 and 15 go into the runner-up draw"
     );
-    expect(lines[1]).toBe("1 of 4 winners without runner-up in the upper half: discard runner-up card 3 — bye card 10 goes into the runner-up draw");
+    expect(lines[1]).toBe("1 of 4 winners without runner-up in the upper half: discard runner-up card 6 — bye card 10 goes into the runner-up draw");
     expect(lines[3]).toBe("4 of 4 winners without runner-up in the upper half: discard runner-up cards 11 and 14 — bye cards 2 and 7 go into the runner-up draw");
     // the sheet itself keeps the default (h=2) lists
     expect(positionsIn(sectionCard(document.body, "Byes' Positions"))).toEqual([2, 7, 10, 15]);

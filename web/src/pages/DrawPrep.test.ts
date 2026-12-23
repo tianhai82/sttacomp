@@ -14,7 +14,7 @@ async function computeDrawData(numGroups: number) {
   const data = await calculateDraws({ winners: numGroups, runnerups: numGroups });
   return {
     round: data.rounds,
-    baseWinnerPositions: [...data.winners].sort((a, b) => a - b),
+    baseWinnerPositions: [...data.winners],
     baseRunnerUpPositions: [...data.runnerups],
     baseByePositions: [...data.byes].sort((a, b) => a - b),
   };
