@@ -41,6 +41,22 @@ describe("PositionCombobox — R1 typable prefix-filtered picker", () => {
     await fireEvent.focus(input);
     expect(input.getAttribute("aria-expanded")).toBe("true");
     expect(optionTexts(container)).toEqual(["1", "4", "5", "8"]);
+    expect(screen.getByRole("listbox")).toHaveClass("min-w-full");
+  });
+
+  it("blurs the input when clearing with × so clicking back in reopens the dropdown", async () => {
+    const { onCommit, input } = renderCombobox({ value: 5 });
+    input.focus();
+    await fireEvent.focus(input);
+    const clearButton = screen.getByRole("button", { name: "Clear Group 1 winner position" });
+    await fireEvent.mouseDown(clearButton);
+    expect(onCommit).toHaveBeenCalledWith(null);
+    expect(document.activeElement).not.toBe(input);
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+
+    input.focus();
+    await fireEvent.focus(input);
+    expect(input.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("filters by prefix as digits are typed", async () => {

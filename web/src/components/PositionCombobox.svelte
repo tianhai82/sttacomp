@@ -108,6 +108,7 @@
     e.preventDefault();
     if (value !== null) onCommit(null);
     revert();
+    inputEl?.blur();
   }
 </script>
 
@@ -142,7 +143,7 @@
     id={listId}
     role="listbox"
     hidden={!open}
-    class="absolute z-10 top-full left-0 mt-1 max-h-56 overflow-y-auto bg-white border border-gray-300 rounded shadow-lg"
+    class="absolute z-10 top-full left-0 mt-1 min-w-full max-h-56 overflow-y-auto bg-white border border-gray-300 rounded shadow-lg"
   >
     {#each filtered as pos, i (pos)}
       <li
@@ -155,7 +156,7 @@
       >{pos}</li>
     {/each}
     {#if edited && filtered.length === 0}
-      <li class="px-2 py-1 text-sm text-gray-400">No match</li>
+      <li class="px-2 py-1 text-sm text-gray-400 whitespace-nowrap">No match</li>
     {/if}
   </ul>
 </div>
